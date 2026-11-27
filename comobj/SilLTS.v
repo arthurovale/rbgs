@@ -6,16 +6,13 @@ Require Import interfaces.Functor.
 Require Import structures.Posets.
 Require Import structures.DCPOs.
 Require Import structures.DCPOExtra.
-Require Import structures.KDCPOs.
 Require Export structures.DCPOSLs.
 
 Require Import Stdlib.Lists.List.
 Import ListNotations.
 
-Require Import Stdlib.Logic.FunctionalExtensionality.
+Require Export comobj.Exception.
 
-Require Export comobj.SilEvents.
-Export SilEvents.
 Require Import comobj.LCoalg.
 
 Local Open Scope em_scope.
@@ -26,7 +23,8 @@ Local Open Scope em_scope.
 
 (** A communicating object has several types of transitions:
 - [↺] a divergent transition
-- [-ɛ-> s] a silent transition to a new state [s]
+- [-ɛ-> s] a global silent transition to a new state [s]
+- [-ɛ_k-> s] a local silent transition in component [k] to a new state [s]
 - [-'e-> s] a visible transition with label [e] to a new state [s]
 Note that since [S] has its own bottom element, there are also the following
 special transitions:
@@ -35,54 +33,41 @@ special transitions:
 these are special in that the only possible transition out of [↺_S] will
 be the divergent transition [↺]
 *)
-Definition Tsil (E S : Type) {Spp : PPoset S} : Type :=
-  lift (Sil E * S) (eq * pref)%rel.
+Definition Tsil (X : Type * Type) (S : Type) {Spp : PPoset S} : Type :=
+  lift ((Exc (option (fst X)) (snd X) * S) + unit) ((eq * pref) + eq)%rel.
 
 #[global] Typeclasses Opaque Tsil.
 
 Declare Scope tsil_scope.
 Delimit Scope tsil_scope with tsil.
 
-Notation "↑ s" := (lift_el s) (at level 9, s at next level) : tsil_scope.
-Notation "↺" := lift_bot : tsil_scope.
-Notation "- a -> t" := (lift_el (a, t))
-  (at level 35, a at level 35, t at level 35) : tsil_scope.
 Notation "↺_S" := (bot (R := pref)) : tsil_scope.
+Abbreviation ɛ := (ex None).
+Notation "'ɛ_' k" := (ex (Some k)) (at level 9, k at next level) : tsil_scope.
+Notation "' x" := (ev x) (at level 9, x at next level) : tsil_scope.
+Notation "↺" := lift_bot : tsil_scope.
+Notation "- a -> t" := (lift_el (inl (a, t)))
+  (at level 35, a at level 35, t at level 35) : tsil_scope.
+Notation "✓" := (lift_el (inr tt)) : tsil_scope.
 
 Open Scope tsil_scope.
 
-Local Abbreviation id := (fun x => x).
-
 Section TSIL.
-  Context {E S : Type} {Spp : PPoset S}.
-  Local Instance Tsil_ppo : PPoset (Tsil E S) := lift_ppo.
+  Context {K E S : Type} {Spp : PPoset S}.
+  Local Instance Tsil_ppo : PPoset (Tsil (K, E) S) := lift_ppo.
 
-  Lemma Tsil_ppo_bot_eq : (bot : Tsil E S) = ↺.
+  Lemma Tsil_ppo_bot_eq : (bot : Tsil (K, E) S) = ↺.
   Proof. apply lift_ppo_bot_eq. Qed.
 
   Section TSIL_DCPO.
     Context {Sdc : DirectedComplete (R := pref (P := S))}.
-    Local Instance Tsil_dcpo : DCPO (Tsil E S) := lift_dcpo.
+    Local Instance Tsil_dcpo : DCPO (Tsil (K, E) S) := lift_dcpo.
 
-    Lemma Tsil_bot_eq : (bot : Tsil E S) = ↺.
+    Lemma Tsil_bot_eq : (bot : Tsil (K, E) S) = ↺.
     Proof. apply lift_bot_eq. Qed.
 
     Global Instance Tsil_finitary `{!Finitary (R := pref (P := S))} :
-      Finitary (R := lce (P := Tsil E S)).
-    Proof.
-      intros d. destruct d as [| [a s]].
-      - exists [↺]. intros x. split.
-        + intros H. inversion H; subst. left. reflexivity.
-        + intros [<- | []]. constructor.
-      - destruct (finitary s) as [l Hl].
-        exists (↺ :: map (fun s' => - a -> s') l). intros x. split.
-        + intros H. inversion H as [| x' y' Hp]; subst; [left; reflexivity |].
-          destruct x' as [a' s']. destruct Hp as [Ha Hs]. cbn in Ha, Hs. subst a'.
-          right. apply in_map_iff. exists s'. split; [reflexivity | apply Hl; exact Hs].
-        + intros [<- | Hin]; [constructor |].
-          apply in_map_iff in Hin. destruct Hin as [s' [<- Hs']].
-          constructor. split; [reflexivity | apply Hl; exact Hs'].
-    Qed.
+      Finitary (R := lce (P := Tsil (K, E) S)) := lift_finitary.
   End TSIL_DCPO.
 End TSIL.
 

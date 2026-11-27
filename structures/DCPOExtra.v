@@ -107,6 +107,58 @@ Section PROD.
   Qed.
 End PROD.
 
+Section SUM.
+  Context {P Q : Type} {R : relation P} {S : relation Q}
+    `{!PartialOrder R} `{!PartialOrder S}
+    `{!DirectedComplete (R := R)} `{!DirectedComplete (R := S)}.
+
+  Global Instance sum_po : PartialOrder (R + S)%rel.
+  Proof.
+    split.
+    - typeclasses eauto.
+    - intros [x | x] [y | y] Hleq Hleq'; inversion Hleq; inversion Hleq'; subst;
+      apply f_equal; apply antisymmetry; assumption.
+  Qed.
+
+  Global Instance sum_dcomplete : DirectedComplete (R := (R + S)%rel).
+  Proof.
+    intros I x [i0] Hx.
+    destruct (x i0) as [p0 | q0] eqn:H0.
+    - set (x1 := fun i => match x i with inl p => p | inr _ => p0 end).
+      assert (Hl : forall i, x i = inl (x1 i)).
+      { intros i. unfold x1. destruct (Hx i0 i) as [k [Hk0 Hki]].
+        rewrite H0 in Hk0.
+        destruct (x i) as [p | q]; [reflexivity |].
+        destruct (x k); inversion Hk0; inversion Hki. }
+      assert (D1 : Directed x1).
+      { intros i j. destruct (Hx i j) as [k [Hik Hjk]]. exists k.
+        rewrite !Hl in Hik, Hjk. inversion Hik; inversion Hjk; subst; auto. }
+      destruct (dcomplete _ (inhabits i0) D1) as [u Hu].
+      exists (inl u). split.
+      + intros i. rewrite Hl. constructor. apply (sup_ub (IsSup := Hu) i).
+      + intros y Hy. pose proof (Hy i0) as Hy0. rewrite H0 in Hy0.
+        destruct y as [py | qy]; [| inversion Hy0].
+        constructor. apply (sup_lub (IsSup := Hu)). intros i.
+        pose proof (Hy i) as Hyi. rewrite Hl in Hyi. inversion Hyi; subst; assumption.
+    - set (x2 := fun i => match x i with inl _ => q0 | inr q => q end).
+      assert (Hr : forall i, x i = inr (x2 i)).
+      { intros i. unfold x2. destruct (Hx i0 i) as [k [Hk0 Hki]].
+        rewrite H0 in Hk0.
+        destruct (x i) as [p | q]; [| reflexivity].
+        destruct (x k); inversion Hk0; inversion Hki. }
+      assert (D2 : Directed x2).
+      { intros i j. destruct (Hx i j) as [k [Hik Hjk]]. exists k.
+        rewrite !Hr in Hik, Hjk. inversion Hik; inversion Hjk; subst; auto. }
+      destruct (dcomplete _ (inhabits i0) D2) as [u Hu].
+      exists (inr u). split.
+      + intros i. rewrite Hr. constructor. apply (sup_ub (IsSup := Hu) i).
+      + intros y Hy. pose proof (Hy i0) as Hy0. rewrite H0 in Hy0.
+        destruct y as [py | qy]; [inversion Hy0 |].
+        constructor. apply (sup_lub (IsSup := Hu)). intros i.
+        pose proof (Hy i) as Hyi. rewrite Hr in Hyi. inversion Hyi; subst; assumption.
+  Qed.
+End SUM.
+
 (** * The lift of a directed-complete partial order *)
 
 (** The carrier records the order as a phantom parameter, so that the flat
@@ -451,6 +503,34 @@ Proof.
   intros d. exists (cons d nil). intros a. split.
   - intros ->. left. reflexivity.
   - intros [<- | []]. reflexivity.
+Qed.
+
+Global Instance prod_finitary {P Q} {R : relation P} {S : relation Q}
+    `{!PartialOrder R} `{!PartialOrder S} `{!Finitary (R := R)} `{!Finitary (R := S)} :
+  Finitary (R := (R * S)%rel).
+Proof.
+  intros [p q]. destruct (finitary p) as [l1 H1], (finitary q) as [l2 H2].
+  exists (list_prod l1 l2). intros [a b]. rewrite in_prod_iff, <- H1, <- H2.
+  split; intros [Ha Hb]; split; assumption.
+Qed.
+
+Global Instance sum_finitary {P Q} {R : relation P} {S : relation Q}
+    `{!PartialOrder R} `{!PartialOrder S} `{!Finitary (R := R)} `{!Finitary (R := S)} :
+  Finitary (R := (R + S)%rel).
+Proof.
+  intros [p | q].
+  - destruct (finitary p) as [l Hl]. exists (map inl l). intros [a | b]; split; intros H'.
+    + inversion H'; subst. apply in_map_iff. exists a. split; [reflexivity | apply Hl; assumption].
+    + apply in_map_iff in H'. destruct H' as [a' [Heq Ha']]. inversion Heq; subst.
+      constructor. apply Hl. exact Ha'.
+    + inversion H'.
+    + apply in_map_iff in H'. destruct H' as [a' [Heq _]]. discriminate Heq.
+  - destruct (finitary q) as [l Hl]. exists (map inr l). intros [a | b]; split; intros H'.
+    + inversion H'.
+    + apply in_map_iff in H'. destruct H' as [b' [Heq _]]. discriminate Heq.
+    + inversion H'; subst. apply in_map_iff. exists b. split; [reflexivity | apply Hl; assumption].
+    + apply in_map_iff in H'. destruct H' as [b' [Heq Hb']]. inversion Heq; subst.
+      constructor. apply Hl. exact Hb'.
 Qed.
 
 Global Instance lift_finitary {P R} `{PartialOrder P R} `{!DirectedComplete (R := R)}

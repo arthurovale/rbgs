@@ -3,7 +3,7 @@ Require Import interfaces.Functor.
 Require Import interfaces.MonoidalCategory.
 Require Import interfaces.Limits.
 
-Require Import SilentEvents.
+Require Import SilEvents.
 
 Require Import Stdlib.Logic.FunctionalExtensionality.
 
@@ -13,7 +13,7 @@ Require Import Stdlib.Logic.FunctionalExtensionality.
   [(A^-, A^+)]. A "base" morphism of signatures is a pair of
   silent morphisms f^- : A^- -> B^- and f^+ : A^+ -> B^+ *)
 Module SigBase <: Category.
-  Import SilentEvents.
+  Import SilEvents.
 
   Definition t : Type := Type * Type.
 
@@ -22,7 +22,7 @@ Module SigBase <: Category.
 
   Definition m : t -> t -> Type :=
     fun A => fun B =>
-      ((SilentEvents.m A^- B^-) * (SilentEvents.m A^+ B^+))%type.
+      ((SilEvents.m A^- B^-) * (SilEvents.m A^+ B^+))%type.
 
   Definition id (A : t) : m A A := (id A^-, id A^+).
 
@@ -33,14 +33,14 @@ Module SigBase <: Category.
     forall {A B} (f : m A B), compose (id B) f = f.
   Proof.
     intros; apply injective_projections; 
-    apply SilentEvents.compose_id_left.
+    apply SilEvents.compose_id_left.
   Qed.
 
   Proposition compose_id_right :
     forall {A B} (f : m A B), compose f (id A) = f.
   Proof.
     intros; apply injective_projections; 
-    apply SilentEvents.compose_id_right.
+    apply SilEvents.compose_id_right.
   Qed.
 
   Proposition compose_assoc :
@@ -48,7 +48,7 @@ Module SigBase <: Category.
     compose (compose h g) f = compose h (compose g f).
   Proof.
     intros; apply injective_projections; 
-    apply SilentEvents.compose_assoc.
+    apply SilEvents.compose_assoc.
   Qed.
 
   Include CategoryTheory.
@@ -57,7 +57,7 @@ End SigBase.
 (** ** Bicartesian structure for SigBase
     We show that SigBase has both products and coproducts. *)
 Module SigBaseBicartesian <: BicartesianCategory.
-  Import SilentEvents.
+  Import SilEvents.
   Include SigBase.
 
   (** First we establish the cartesian (product) structure *)
@@ -183,14 +183,12 @@ Module Sig <: BicartesianCategory.
   Infix "&&" := Prod.omap (at level 40, left associativity) : sig_scope.
   Infix "+" := Plus.omap (at level 50, left associativity) : sig_scope.
 
-  (** The way we actually generate these events is by [«A -o B»] for strategies 
-    and [«A -o B» + ɛ] for OALTS *)
   Delimit Scope event_obj_scope with event_obj.
   Delimit Scope event_hom_scope with event_hom.
-  Notation "« f »" := (SilentEvents.Prod.fmap f^- f^+) : event_hom_scope.
-  Notation "« A »" := (SilentEvents.Prod.omap A^- A^+) : event_obj_scope.
+  Notation "« f »" := (SilEvents.Prod.fmap f^- f^+) : event_hom_scope.
+  Notation "« A »" := (SilEvents.Prod.omap A^- A^+) : event_obj_scope.
 
-  Module ProdF <: Functor SigBaseBicartesian SilentEvents.
+  Module ProdF <: Functor SigBaseBicartesian SilEvents.
 
     Open Scope event_hom_scope.
 
@@ -199,28 +197,28 @@ Module Sig <: BicartesianCategory.
     Definition fmap {A B : sig} (f : m A B) := «f».
 
     Proposition fmap_id :
-      forall A, «id A» = SilentEvents.id («A»%event_obj).
+      forall A, «id A» = SilEvents.id («A»%event_obj).
     Proof.
-      intros. rewrite SilentEvents.Prod.fmap_id. reflexivity.
+      intros. rewrite SilEvents.Prod.fmap_id. reflexivity.
     Qed.
 
     Proposition fmap_compose :
       forall {A B C} (g : m B C) (f : m A B),
-        «(g @ f)» = SilentEvents.compose «g» «f».
+        «(g @ f)» = SilEvents.compose «g» «f».
     Proof.
       intros. unfold compose; simpl.
-      rewrite SilentEvents.Prod.fmap_compose. reflexivity.
+      rewrite SilEvents.Prod.fmap_compose. reflexivity.
     Qed.
 
-    Include FunctorTheory SigBaseBicartesian SilentEvents.
+    Include FunctorTheory SigBaseBicartesian SilEvents.
   End ProdF.
 
   (** In certain circumstnces, we will want to match on postive and
     negative events of [A] so we define special notation for that purpose. *)
-  Notation "[ f ]" := (SilentEvents.Plus.fmap f^- f^+) : event_hom_scope.
-  Notation "[ A ]" := (SilentEvents.Plus.omap (fst A%sig) (snd A%sig)) : event_obj_scope.
+  Notation "[ f ]" := (SilEvents.Plus.fmap f^- f^+) : event_hom_scope.
+  Notation "[ A ]" := (SilEvents.Plus.omap (fst A%sig) (snd A%sig)) : event_obj_scope.
 
-  Module PlusF <: Functor SigBaseBicartesian SilentEvents.
+  Module PlusF <: Functor SigBaseBicartesian SilEvents.
 
     Open Scope event_hom_scope.
 
@@ -229,116 +227,108 @@ Module Sig <: BicartesianCategory.
     Definition fmap {A B : sig} (f : Sig.m A B) := [f].
 
     Proposition fmap_id :
-      forall A, [id A] = SilentEvents.id ([A]%event_obj).
+      forall A, [id A] = SilEvents.id ([A]%event_obj).
     Proof.
-      intros. rewrite SilentEvents.Plus.fmap_id. reflexivity.
+      intros. rewrite SilEvents.Plus.fmap_id. reflexivity.
     Qed.
 
     Proposition fmap_compose :
       forall {A B C} (g : m B C) (f : m A B),
-        [(g @ f)] = SilentEvents.compose [g] [f].
+        [(g @ f)] = SilEvents.compose [g] [f].
     Proof.
       intros. unfold compose; simpl.
-      rewrite SilentEvents.Plus.fmap_compose. reflexivity.
+      rewrite SilEvents.Plus.fmap_compose. reflexivity.
     Qed.
 
-    Include FunctorTheory SigBaseBicartesian SilentEvents.
+    Include FunctorTheory SigBaseBicartesian SilEvents.
   End PlusF.
 
-  (** Events in [[A && B]] are a sum of two silProds:
+  (** Events in [[A] && [B]] are a product of the events in each 
+    signature:
 
-    [A && B = A && B = (A^- && B^-, A^+ && B^+)]
-    [[A && B] = (A^- && B^-) + (A^+ && B^+)]
+    [[A] = A^- || A^+ /\ [B] = B^- || B^+]
+    [[A] && [B] = (A^- || A^+) && (B^- || B^+)]
 
-    Left summand (inl) from [A^- && B^-] (input events):
-    - [neg ⟨a^- | b^-⟩]: A input synced with B input
-    - [neg ⟨a^- |⟩]: A input only
-    - [neg ⟨| b^-⟩]: B input only
+    As a result we have events:
 
-    Right summand (inr) from [A^+ && B^+] (output events):
-    - [pos ⟨a^+ | b^+⟩]: A output synced with B output
-    - [pos ⟨a^+ |⟩]: A output only
-    - [pos ⟨| b^+⟩]: B output only
+    Synced events:
+    - [⟨neg a | neg b⟩]: A input synced with B input
+    - [⟨neg a | pos b⟩]: A input synced with B output
+    - [⟨pos a | neg b⟩]: A output synced with B input
+    - [⟨pos a | pos b⟩]: A output synced with B output
+
+    One-sided events:
+    - [⟨neg a |⟩]: A input only
+    - [⟨pos a |⟩]: A output only
+    - [⟨| neg b⟩]: B input only
+    - [⟨| pos b⟩]: B output only
+
+    From the perspective of a protocol, these split into three categories:
+    - System: [⟨neg a |⟩], [⟨| pos b⟩], [⟨neg a | pos b⟩]
+    - Environment: [⟨pos a |⟩], [⟨| neg b⟩], [⟨pos a | neg b⟩]
+    - Neutral: [⟨pos a | pos b⟩], [⟨neg a | neg b⟩]
   *)
 
 
   (** To make events of [[A -o B]] we introduce some notation for 
-    [inl] and [inr], calling them [neg] (meaning an A^- && B^- event) and 
-    [pos] (meaning an A^+ && B^+ event), respectively. *)
+    [inl] and [inr], calling them [neg] (meaning an A^- or B^- event) and
+    [pos] (meaning an A^+ or B^+ event), respectively. *)
+  Infix "&&" := SilEvents.Prod.omap (at level 40, left associativity) : event_obj_scope.
   Notation "'neg' x" := (inl x) (at level 10, x at next level) : event_obj_scope.
   Notation "'pos' x" := (inr x) (at level 10, x at next level) : event_obj_scope.
-  
+
   Ltac destruct_lolli_event ev :=
-    destruct ev as [[?an ?bn | ?an | ?bn] | [?ap ?bp | ?ap | ?bp]].
+    destruct ev as [[?an | ?ap] [?bn | ?bp] | [?an | ?ap] | [?bn | ?bp]].
 
   (** At this point, we can define projections of events of [A -o B] to 
     events of [A] and [B] *)
   Section Projections.
-    Import SilentEvents.
+    Import SilEvents.
 
     Local Open Scope event_obj_scope.
     
-    Definition projL {A B : sig} : [A && B] -> ⇑[A] :=
-      (Prod.p1 + Prod.p1).
+    Definition projL {A B : sig} : [A] && [B] -> ⇑[A] :=
+      SilEvents.Prod.p1.
 
-    Definition projR {A B : sig} : [A && B] -> ⇑[B] :=
-      (Prod.p2 + Prod.p2).
+    Definition projR {A B : sig} : [A] && [B] -> ⇑[B] :=
+      SilEvents.Prod.p2.
 
-    Lemma projL_ProjR_eq {A B : sig} {ev ev' : [A && B]} :
+    Lemma projL_ProjR_eq {A B : sig} {ev ev' : [A] && [B]} :
       projL ev = projL ev' -> projR ev = projR ev' ->
       ev = ev'.
     Proof.
       intros HL HR;
-      destruct ev as [[evm | evm | evm] | [evp | evp | evp]]; 
-      destruct ev' as [[evm' | evm' | evm'] | [evp' | evp' | evp']]; 
+      destruct ev as [a b | a | b];
+      destruct ev' as [a' b' | a' | b'];
       simpl in *.
-      all: try unfold Plus.i1, Plus.i2, Prod.p1, Prod.p2, compose in HL, HR;  simpl.
       all: inversion HL; inversion HR; subst; reflexivity.
     Qed.
 
-    Lemma projL_projR_eps {A B : sig} {ev : [A && B]} :
+    Lemma projL_projR_eps {A B : sig} {ev : [A] && [B]} :
       projL ev = ɛ -> projR ev = ɛ -> False.
     Proof.
       intros HL HR.
-      destruct ev as [[evm | am | bm] | [evp | ap | bp]]; 
+      destruct ev as [a b | a | b];
       simpl in *; discriminate.
     Qed.
 
   End Projections.
 
-  Tactic Notation "unfold_projL" := 
-        (unfold projL, SilentEvents.Plus.fmap, 
-              SilentEvents.Plus.i1, SilentEvents.Plus.i2,
-              SilentEvents.Prod.p1,
-              SilentEvents.compose, SilentEvents.Plus.copair; simpl).
+  Tactic Notation "unfold_projL" :=
+    (unfold projL, SilEvents.Prod.p1; simpl).
 
-  Tactic Notation "unfold_projL" "in" hyp(H) := 
-    (unfold projL, SilentEvents.Plus.fmap, 
-          SilentEvents.Plus.i1, SilentEvents.Plus.i2,
-          SilentEvents.Prod.p1,
-          SilentEvents.compose, SilentEvents.Plus.copair in H; simpl in H).
+  Tactic Notation "unfold_projL" "in" hyp(H) :=
+    (unfold projL, SilEvents.Prod.p1 in H; simpl in H).
 
-  Tactic Notation "unfold_projR" := 
-    (unfold projR, SilentEvents.Plus.fmap, 
-          SilentEvents.Plus.i1, SilentEvents.Plus.i2,
-          SilentEvents.Prod.p2,
-          SilentEvents.compose, SilentEvents.Plus.copair; simpl).
+  Tactic Notation "unfold_projR" :=
+    (unfold projR, SilEvents.Prod.p2; simpl).
 
-  Tactic Notation "unfold_projR" "in" hyp(H) := 
-    (unfold projR, SilentEvents.Plus.fmap, 
-          SilentEvents.Plus.i1, SilentEvents.Plus.i2,
-          SilentEvents.Prod.p2,
-          SilentEvents.compose, SilentEvents.Plus.copair in H; simpl in H).
+  Tactic Notation "unfold_projR" "in" hyp(H) :=
+    (unfold projR, SilEvents.Prod.p2 in H; simpl in H).
 
-  Tactic Notation "unfold_proj" := 
-    (unfold projL, projR, SilentEvents.Plus.fmap, 
-          SilentEvents.Plus.i1, SilentEvents.Plus.i2,
-          SilentEvents.Prod.p1, SilentEvents.Prod.p2,
-          SilentEvents.compose, SilentEvents.Plus.copair; simpl).
+  Tactic Notation "unfold_proj" :=
+    (unfold projL, projR, SilEvents.Prod.p1, SilEvents.Prod.p2; simpl).
 
-  Tactic Notation "unfold_proj" "in" hyp(H) := 
-    (unfold projL, projR, SilentEvents.Plus.fmap, 
-          SilentEvents.Plus.i1, SilentEvents.Plus.i2,
-          SilentEvents.Prod.p1, SilentEvents.Prod.p2,
-          SilentEvents.compose, SilentEvents.Plus.copair in H; simpl in H).
+  Tactic Notation "unfold_proj" "in" hyp(H) :=
+    (unfold projL, projR, SilEvents.Prod.p1, SilEvents.Prod.p2 in H; simpl in H).
 End Sig.

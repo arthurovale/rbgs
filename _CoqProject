@@ -47,6 +47,7 @@ structures/DCPOSLs.v
 
 # Communicating Objects
 comobj/SilEvents.v
+comobj/Exception.v
 comobj/Sig.v
 comobj/LCoalg.v
 comobj/SilLTS.v
