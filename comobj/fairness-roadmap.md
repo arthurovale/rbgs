@@ -1,7 +1,12 @@
-# Fairness and per-class divergence: Rocq roadmap
+# Fairness: Rocq roadmap
 
-Status: step 1 started ([Exception.v](Exception.v)). Written 2026-11-26, reorganized 2026-11-27
-for a single pass, updated 2026-11-27 with decisions 1 to 3. Companion to
+Status (2026-12-03): step 1 done and compiled ([Exception.v](Exception.v)), except for its
+position in `_CoqProject`; step 4 started ([SilLTS.v](SilLTS.v) builds on Exception.v, with ✓);
+step 2 not done. Written 2026-11-26, reorganized 2026-11-27
+for a single pass, updated 2026-11-27 with decisions 1 to 3, 2026-11-28 (fobs is the grounding
+notion, a fair simulation sound for it is on the main line, and Fair_p moves to a deferred
+track), and 2026-11-30 with decision 4 (per-class divergence is dropped: classes serve fairness
+only, and observations are fair traces with ✓ and ↺). Companion to
 [fairness-plan.md](fairness-plan.md), which describes the design; this file says in which order
 to build it.
 
@@ -12,9 +17,11 @@ to build it.
   reaches that file.
 - Silent kinds and ✓ are therefore added to each existing file in the same visit: ✓ goes
   straight into `Tsil`, `Tvis` and `Tr`, with no temporary trace type.
-- Class-aware simulation goes into a new file, so [Simulation.v](Simulation.v) is visited once.
-- The reference semantics (fobs) still comes before Fair_p and D, and signatures and protocols
-  still come last.
+- The fair simulation goes into a new file, so [Simulation.v](Simulation.v) is visited once.
+- fobs is the grounding notion, and refinement is proved with a fair simulation that is sound for
+  it (step 12). Fair_p forms a deferred track, whose goal is to show that ordinary refinement and
+  simulation applied to `Fair_p _` agree with the main line. Signatures and protocols still come
+  last on the main line.
 - The build is broken from step 2 until step 11, while the existing files downstream of
   [SilEvents.v](SilEvents.v) are updated in order. During that stretch, compile file by file,
   e.g. `perl -e 'alarm 590; exec @ARGV' make comobj/SilLTS.vo`. After step 11 the whole existing
@@ -26,17 +33,16 @@ to build it.
   type itself, not through a predicate on labels. Silent kinds are encoded as `option K`:
   `ex None` is an untagged silent step and `ex (Some k)` a silent step of class k.
 - Exceptions are more general than silent steps, so [Exception.v](Exception.v) defines no
-  notations for silent steps or markers. Each notation is defined in the file where it makes
-  sense: silent-step notations with the silent systems, marker notations with the markers.
+  notations for silent steps. Each notation is defined in the file where it makes sense.
 - New code builds on [Exception.v](Exception.v). [SilEvents.v](SilEvents.v) is kept as a legacy
   file for the code that already uses it.
-- Steps 1–14 work at the level of communicating objects: a single label set E and a coalgebra
-  α : S → convex_set (Tsil (K, E) S), with no signatures and no arrow A ⊸ B. Everything there is
-  general infrastructure for labelled transition systems with silent kinds, classes, budgets and
-  markers.
+- Steps 1–12 and the deferred track work at the level of communicating objects: a single label
+  set E and a coalgebra α : S → convex_set (Tsil (K, E) S), with no signatures and no arrow
+  A ⊸ B. Everything there is general infrastructure for labelled transition systems with silent
+  kinds and classes, and, in the deferred track, budgets.
 - State things over `α : S -> convex_set (Tsil (K, E) S)` where possible, as `sil_star` and
   `diverges` already do, rather than over the `SilLTS` record, so the same lemmas apply to
-  budgeted and marked systems.
+  budgeted systems.
 - Names already in [Exception.v](Exception.v) are fixed. Other names below (files, types,
   constructors, definitions) are placeholders, to be confirmed before writing code.
 
@@ -47,8 +53,8 @@ to build it.
 - Fixpoints are opaque: state an unfolding lemma (like `diverges_unfold`) and a
   coinduction/induction principle for every `gfp`/`lfp`, and work through those.
 - Follow the typeclass discipline for every new or changed carrier (`Tsil`/`Tvis` with kinds and
-  ✓, budget states, mode states): carrier Externs for DCPO-like classes, bot-lemmas in both
-  forms, run the probes in `structures/TypeclassProbes.v`.
+  ✓, budget states): carrier Externs for DCPO-like classes, bot-lemmas in both forms, run the
+  probes in `structures/TypeclassProbes.v`.
 - Within a file, skeleton first (definitions with empty bodies, lemma statements with
   `Admitted`), then fill in.
 
@@ -89,7 +95,8 @@ to build it.
    - Set_ε is its full subcategory at K = Empty_set, matching `Sil = Exc (option Empty_set)`.
    - With total kind maps, forgetting kinds (ɛ[k] ↦ ɛ) is not a morphism of this category,
      because there is no map K → Empty_set. Saturation does not need it to be: it splices every
-     silent step directly in `vstep`. Refinement relabels along total maps.
+     silent step directly in `vstep`. Classes are relabelled along total maps where needed, for
+     instance in the unit and associativity laws of composition.
 3. Completion (✓) is a case of the shapes, not a label.
    - `Tsil` and `Tvis` get a `done` summand and `Tr` a `done` constructor, added in the first
      visit to each file, with no temporary trace type. This is the drafts' Σ = {⊥, ✓}.
@@ -105,39 +112,64 @@ to build it.
      invariant to prove.
    - The constructor names and the ✓ notation are chosen where the notations are defined
      (steps 4 to 6).
+4. Per-class divergence is dropped.
+   - Classes serve fairness only and are never observed. Observations are fair traces with ✓
+     and ↺ (divergence of the whole system), so refinement is plain inclusion of fobs, with no
+     relabelling map, and composition is congruent as in IOA.
+   - The paper's per-agent ÷ is recovered at the embedding (step 16). In the paper, ÷ completes
+     a call that never returns in a well-scheduled trace, its position does not matter, and
+     composition adds ÷ to every call left pending after composing without ÷ (Funcdiv). fobs
+     already shows which calls are never answered.
+   - What is lost: telling apart, for one agent while others continue, spinning forever from
+     being stuck. The paper does not make that distinction.
+   - Rejected along the way (2026-11-25 to 2026-11-30): per-protocol classes with markers and
+     refinement up to relabelling (the classes of visible moves become observable after
+     hiding); agents named by the signatures, with hiding as binding, only injective renamings
+     and markers as a set at the end of each trace (compositional, but it needed visible
+     composite steps to carry the agents of their hidden parts, and the paper does not need it).
+     See plan §13.
+   - Consequences: there are no markers anywhere, `Tr` needs no marker summand, and the
+     divergence marking D is gone from the deferred track.
 
 ### Still open
 
-1. Markers. One marker per class, ÷[k], with several markers that become due at the same point
-   emitted in any order (alternative: one set-valued marker per point). With infinitely many
-   classes this can produce an infinite run of markers at one point; either restrict to finitely
-   many classes or accept it. Their representation and notation are settled in step 8, where they
-   are introduced: a marker notation on a plain `ex k` would also match `ex None` and
-   `ex (Some k)` when printing, so markers need either their own wrapper or a separate scope.
-2. Choice. Paths are data, while transitions are facts in `Prop`. Building a path from existence
+1. Choice. Paths are data, while transitions are facts in `Prop`. Building a path from existence
    proofs (needed in the directions "every trace comes from a run") requires a choice principle
    such as `Stdlib.Logic.IndefiniteDescription`. Decide whether that axiom is acceptable; if not,
-   those directions need a relational formulation.
-3. Pointed state spaces with discrete components. Budgets (step 12) and marking modes (step 13)
-   are discrete, so S together with them needs a pointed construction that fits the typeclass
-   discipline. This only affects new files, so it can be settled just before step 12.
+   those directions need a relational formulation. With fobs as the grounding notion this is on
+   the main line: the validation lemma (step 8) and the soundness of the fair simulation
+   (step 12) both build paths. Settle it by step 12 at the latest; the validation lemma can stay
+   admitted until then.
+2. Pointed state spaces with discrete components. Budgets (D1) are discrete, so S together with
+   them needs a pointed construction that fits the typeclass discipline. Only the deferred track
+   needs it, so it can be settled when that track starts.
+3. Fairness of composite runs without budgets. A composite run is fair if its projections are
+   fair for each component, judged with that component's own enabledness: a move σ offers that τ
+   refuses forever keeps σ's class active, so the run is unfair and excluded (with budgets it
+   was a dead end). Either fobs of a composite is defined by projecting runs onto the
+   components, or fobs takes the activeness of states as a parameter (by default derived from
+   α's own transitions) and composition adds the components' activeness. Settle it before
+   step 8: the second option changes how `enabled` is stated there.
+   - With projection, composite labels carry no classes.
+   - With activeness, a composite step must record the classes it discharges, including a visible
+     step whose hidden part discharges a class (S ; chan shows R's recv and hides S's send).
+     `Exc` labels cannot attach a kind to a visible step, so this needs either labels that can
+     (changing decisions 1 and 2) or composites that split such a step into the visible step
+     followed by a silent step carrying the class.
 
 ## The pass
 
-### Step 1: [Exception.v](Exception.v) (new, started)
+### Step 1: [Exception.v](Exception.v) (new, done)
 
-- Written (not yet compiled): `Exc`, `ex_fmap`, `ev_fmap` and their laws; `exc_ext`,
-  `exc_kl_compose`, `exc_kl_emb`; the monad and Kleisli laws; `ex_fmap_ev`, `ex_fmap_ext`; the
-  definitions of `ExcBase` (decision 2); the embedding of plain maps into `ExcBase`.
-- Still to add:
-  - the proofs of `ExcBase`'s category laws;
-  - laws for `option_map` (identity and composition) at the level of functions with `;;`, if the
-    category-law proofs need them.
-- No notations for silent steps or markers go here (see Principles). Forgetting kinds is not
-  needed: saturation splices every silent step directly.
-- Move `comobj/Exception.v` before `comobj/SilEvents.v` in `_CoqProject` (it is currently listed
-  after).
-- Compiles when: Exception.v builds. Nothing existing has changed yet.
+- Written and compiled: `Exc`, `ex_fmap`, `ev_fmap` and their laws; `exc_ext`,
+  `exc_kl_compose`, `exc_kl_emb`; the monad and Kleisli laws; `ex_fmap_ev`, `ex_fmap_ext`;
+  `graded_exc_ext`; `ExcBase` (decision 2) with its category laws; `ExcExt`, the faithful functor
+  `ExcBase` → `SET` sending (K, E) to `Exc (option K) E`; `ExcEmb`, the embedding of plain maps
+  as a functor from `Prod SET SET`.
+- No notations for silent steps go here (see Principles). Forgetting kinds is not needed:
+  saturation splices every silent step directly.
+- Still to do: move `comobj/Exception.v` before `comobj/SilEvents.v` in `_CoqProject` (it is
+  currently listed after).
 
 ### Step 2: [SilEvents.v](SilEvents.v) (legacy)
 
@@ -147,8 +179,8 @@ to build it.
 - Keep its Set_ε category (`SilentEventsBase`), product (`silProd`) and coproduct structure
   working on the abbreviated type. No new development goes here.
 - Compiles when: SilEvents builds. [Sig.v](Sig.v) is not imported by anything; check whether it
-  still builds (it only uses ɛ and the Set_ε product). If it does, leave it for step 15; if not,
-  do step 15 now, since its contents do not depend on anything in between.
+  still builds (it only uses ɛ and the Set_ε product). If it does, leave it for step 13; if not,
+  do step 13 now, since its contents do not depend on anything in between.
 
 ### Step 3: [LCoalg.v](LCoalg.v)
 
@@ -168,9 +200,9 @@ to build it.
   untagged silent steps, ✓, and `↺`.
 - Typeclass instances and bot-lemmas for the new `Tsil`, in both forms.
 - `sil_star`, `sil_plus`, `diverges`: every silent step, of any kind, counts as silent; ✓ is not
-  a silent step. These stay kind-blind on purpose: they define global divergence (the whole
-  system can go silent forever), which is what `louden` and [Simulation.v](Simulation.v) use.
-  Per-class divergence is a property of runs, introduced in step 8.
+  a silent step. These are kind-blind on purpose: they define divergence of the whole system,
+  which is the only divergence observed (decision 4), and what `louden` and
+  [Simulation.v](Simulation.v) use.
 - `sil_loop` and the other examples updated.
 - Compiles when: SilLTS builds and the probes involving `Tsil` pass.
 
@@ -180,9 +212,9 @@ to build it.
 - `Tsil_copair`, `tvis_tsil`, `tsil_tvis` for kinds and ✓.
 - `vstep`/`Φ_louden`/`louden`: splice every silent step whatever its kind (saturation forgets
   kinds), and pass ✓ through. Update the `louden_*` lemmas and `VisLTS_to_SilLTS`.
-- `Tvis` otherwise does not change: visible systems have no silent steps, so no kinds. Kinds are
-  used up before saturation (by Fair_p and D), and markers reach `Tvis` as ordinary labels, by
-  instantiating its label set with the marked labels of step 8.
+- `Tvis` otherwise does not change: visible systems have no silent steps, so no kinds. On the
+  main line, saturation serves the validation lemma of step 8; in the deferred track it computes
+  the traces of `Fair_p σ`.
 - Compiles when: VisLTS builds and the probes involving `Tvis` pass.
 
 ### Step 6: [Traces.v](Traces.v)
@@ -208,26 +240,20 @@ to build it.
 
 In this order within the file:
 
-1. Observations without classes: `obs : path -> Tr E -> Prop`, a `gfp` over an inductive layer
-   that skips finitely many silent steps (any kind) before a visible step; an error or an
-   infinite silent tail gives `↺`; a `done` transition gives ✓. Then `runtraces α`.
+1. Observations: `obs : path -> Tr E -> Prop`, a `gfp` over an inductive layer that skips
+   finitely many silent steps (any kind) before a visible step; an error or an infinite silent
+   tail gives `↺`; a `done` transition gives ✓. Then `runtraces α`.
 2. Validation lemma: `runtraces α = traces (louden α)`. It uses the `louden_*` lemmas and
-   `traces_at_mem`/`traces_at_coind`; the direction from traces to runs needs open decision 2.
+   `traces_at_mem`/`traces_at_coind`; the direction from traces to runs needs open decision 1.
    It may be the hardest proof here and can be left `Admitted` without blocking the rest of the
    file.
-3. Classes and fairness: a visible class map `cls : E -> set K`; the structural obligation map
-   (`g (ev x) := cls x`, `g ɛ[k] := {k}`, `g ɛ := ∅`); `enabled`, `quiescent`, `ok_at`,
+3. Classes and fairness: a class map `cls : E -> set K` on the system's own visible moves; the
+   obligation map (`g (ev x) := cls x`, `g ɛ[k] := {k}`, `g ɛ := ∅`); `enabled` (derived from
+   α's transitions or supplied, per open decision 3), `quiescent`, `ok_at`,
    `fair p := forall k, alw (ev (ok_at k)) p`; a run that stops by choice at a quiescent state
-   observes ✓. Lemmas: fairness is closed under suffixes; a finite fair run that stops by choice
-   ends quiescent; with no classes every run is fair.
-4. Markers: `eps_k`, `vis_k`, `div_from k p := alw (not (vis_k k)) p /\ alw (ev (eps_k k)) p`;
-   marked labels (events plus one marker per class, as an `Exc` whose exception part is the
-   markers; their representation and the notation ÷[k] are defined here, open decision 1);
-   observations emitting ÷[k] at the start and right after a visible step of k when `div_from k`
-   holds of the rest. Then `fobs α`. Lemmas: no visible step of class k after ÷[k]; with no
-   classes there are no markers.
-5. Relabelling of traces along a total map h : K → K′: `ex_fmap` on the markers, applied through
-   traces, and its functoriality (from `ex_fmap_id` and `ex_fmap_compose`).
+   observes ✓. Then `fobs α`, the observations of fair runs. Lemmas: fairness is closed under
+   suffixes; a finite fair run that stops by choice ends quiescent; with no classes every run is
+   fair.
 
 - Compiles when: Fobs builds (the validation lemma may still be admitted).
 
@@ -235,8 +261,8 @@ In this order within the file:
 
 - Move it after `Fobs.v` in `_CoqProject` and import it.
 - The existing `refines` (inclusion of `traces (louden α)`), updated for ✓.
-- Refinement up to relabelling: `σ ⊑ σ′` iff there is a total h with every relabelled trace of
-  σ in `fobs σ′`; reflexivity and transitivity.
+- Refinement: `α ⊑ α′` iff `fobs α ⊆ fobs α′`, for systems with the same labels (their class
+  types may differ); reflexivity and transitivity are immediate.
 - Compiles when: Refinement builds.
 
 ### Step 10: [Simulation.v](Simulation.v)
@@ -244,7 +270,7 @@ In this order within the file:
 - Silent steps of any kind count as silent; a ✓ transition must be matched by a ✓ transition,
   possibly after silent steps.
 - Soundness restated for traces with ✓.
-- Class-aware simulation is not done here (step 14).
+- The fair simulation is not done here (step 12).
 - Compiles when: Simulation builds.
 
 ### Step 11: [TraceExamples.v](TraceExamples.v)
@@ -253,32 +279,25 @@ In this order within the file:
   trace sets should not change.
 - Compiles when: the whole existing development builds again and the probes pass.
 
-### Step 12: new file, Fair_p (placeholder `Fair.v`)
+### Step 12: new file, fair simulation (placeholder `FairSim.v`)
 
-- Budget states and a pointed state space for them (open decision 3).
-- `Fair cls α`: moves allowed only if every other active budget is positive; fresh budgets by
-  countable choice; every other step uses up a unit; ✓ at states with no active class; silent
-  steps keep their kinds. The `trans_pc` obligation.
-- Main lemma: observations of all runs of `Fair cls α` equal the observations of fair runs of α,
-  without markers. Lifting a fair run needs countable choice of budgets; projecting a budgeted
-  run is direct.
+- A simulation between α over (K, E) and α′ over (K′, E), sound for refinement (step 9): if α′
+  simulates α, then `fobs α ⊆ fobs α′`.
+- Same pattern as [Simulation.v](Simulation.v): a `gfp` of a game, with obligations that must be
+  met within finitely many steps stated inductively inside it, as `divpresInd` is now. Beyond
+  what the existing simulation checks, it has to:
+  - match ✓ with ✓, possibly after silent steps;
+  - keep the simulating run of α′ fair whenever the run of α is fair (candidate: delayed
+    simulation, where each pending obligation of α′ is discharged within finitely many steps).
+  Divergence of the whole system is matched as the existing simulation already does.
+- The exact definition is worked out in this step; the requirements above are what soundness
+  needs.
+- Lemmas: soundness, which builds α′'s run from α's run and the simulation (open decision 1);
+  reflexivity; transitivity, if it holds.
+- Compiles when: FairSim builds with soundness proven, or admitted until open decision 1 is
+  settled.
 
-### Step 13: new file, D (placeholder `Marking.v`)
-
-- Per-class modes: normal mode with a counter bounding the ɛ[k] steps between visible steps of k,
-  and divergent mode; a "may guess" flag for the canonical position.
-- `D α`, whose visible labels are the marked labels of step 8, i.e. the graded object
-  (K, marked labels), adding ÷[k] transitions; in divergent mode, k's visible steps are
-  disabled and Fair_p's budget (or a separate deadline) forces k to keep taking ɛ[k] steps.
-- Lemmas: observations of runs of `D α` equal the marked observations of runs of α; central
-  theorem `traces (louden (D (Fair cls α))) = fobs α`.
-
-### Step 14 (optional): new file, simulation with classes
-
-- A simulation that also maps classes (giving the relabelling h) and preserves divergence of
-  classes; soundness with respect to refinement up to relabelling.
-
-### Step 15: [Sig.v](Sig.v)
+### Step 13: [Sig.v](Sig.v)
 
 (Unless already done right after step 2.)
 
@@ -287,48 +306,87 @@ In this order within the file:
   the abbreviation for `Exc (option Empty_set)`.
 - The Own / Relay / Env classifier.
 - The label disciplines (no joins, no all-own pairs, no mixed pairs) as predicates. Their closure
-  under composition needs label composition, so it is proven in step 16.
+  under composition needs label composition, so it is proven in step 14.
 
-### Step 16: new file, label composition
+### Step 14: new file, label composition
 
 - The synchronize-and-hide table for pairs, with silent kinds propagating through the exception
-  structure: a hidden step carries its initiators' classes, and a hidden join carries both, so a
-  composite's kinds are sets of classes from K_σ + K_τ. In the graded category this is a morphism
-  into the object (classes of the composite, [A] & [C]).
+  structure. In the graded category this is a morphism into the object (kinds of the composite,
+  [A] & [C]).
+- Which classes a composite step discharges, and whether its label records it, follows open
+  decision 3. With projection, a composite silent step can keep the tag of the silent step it
+  comes from (in K_σ + K_τ), and a fully hidden synchronization is untagged; fairness is read off
+  the projections.
 - Closure of the label disciplines under composition.
 
-### Step 17: new file, protocols and composition
+### Step 15: new file, protocols and composition
 
 - Protocols: a record bundling the state type, its order, the class type K_σ, the class map on
-  own visible moves, and the coalgebra over `Tsil (K_σ, [A] & [B])`; well-formedness
-  (obligations only on own moves).
-- Idling saturation that uses up budgets, `step`, composite classes K_σ + K_τ, unit and
+  own visible moves, and the coalgebra over `Tsil (K_σ, [A] & [B])` (plus activeness, if open
+  decision 3 goes that way); well-formedness (obligations only on own moves).
+- Plain idling saturation (no budgets), `step`, composite classes K_σ + K_τ, unit and
   associativity up to relabelling of classes.
-- Main lemmas: compositionality of fobs (the traces of a composite are the composite of the
-  traces, with markers passing through), and refinement preserved by composition.
+- Fairness of composite runs: judged per component, with each component's own enabledness
+  (open decision 3).
+- Main lemmas: compositionality of fobs (the fobs of a composite is the merge of the components'
+  fobs, synchronized on B with B hidden, ending with ✓ if both do and with ↺ if it has finitely
+  many visible labels while a component runs forever), and refinement preserved by composition.
+  Optionally, the fair simulation of step 12 preserved by composition.
 
-### Step 18: new files, examples and embeddings
+### Step 16: new files, examples and embeddings
 
 - Identity, copycats (fair and stalling), the rendezvous channel, synchronous replication,
   V ; C_fair.
 - The IOA embedding (α″ with the dual signature on its source), and agreement with IOA fair
-  behaviours for input-enabled automata.
-- The live linearizability paper's model (agents as classes, relabelling along ∇ before D).
+  behaviours for input-enabled automata, with ✓ and ↺ forgotten.
+- The live linearizability paper's model: each layer's classes are its agents; its traces are
+  obtained from fobs by Funcdiv, which adds ÷_α to each call left pending; the embedding
+  commutes with composition.
+
+## Deferred track: Fair_p and the equivalence
+
+Done after the main line, in this order. These files use the main line; nothing on the main line
+uses them.
+
+### D1: new file, Fair_p (placeholder `Fair.v`)
+
+- Budget states and a pointed state space for them (open decision 2).
+- `Fair cls α`: moves allowed only if every other active budget is positive; fresh budgets by
+  countable choice; every other step uses up a unit; ✓ at states with no active class; silent
+  steps keep their kinds. The `trans_pc` obligation.
+- Main lemmas: observations of all runs of `Fair cls α` equal `fobs α` (lifting a fair run needs
+  countable choice of budgets; projecting a budgeted run is direct); then
+  `traces (louden (Fair cls α)) = fobs α`, by the validation lemma of step 8 applied to
+  `Fair cls α`.
+
+### D2: new file, equivalence with the main line (placeholder)
+
+- Ordinary refinement (`refines`, inclusion of `traces (louden _)`) between `Fair σ` and
+  `Fair σ′` coincides with refinement on fobs. This follows from D1.
+- The existing simulation of [Simulation.v](Simulation.v), applied to `Fair σ` and `Fair σ′`,
+  and the fair simulation of step 12 prove the same refinements. The exact form (each kind of
+  simulation inducing the other, or only agreement of the refinements they prove) is to be
+  worked out.
 
 ## `_CoqProject` order after the pass
 
 Exception, SilEvents, Sig, LCoalg, SilLTS, VisLTS, Traces, Runs, Fobs, Refinement, Simulation,
-Fair, Marking, (simulation with classes), label composition, protocols and composition,
-TraceExamples, examples and embeddings.
+fair simulation, label composition, protocols and composition, TraceExamples, examples and
+embeddings. Deferred track: Fair, equivalence, after the fair simulation.
 
 ## Risks
 
 - Steps 2–11 touch every file that uses `Sil`, `Tsil` or `Tvis`, and the build stays broken
   until step 11. Keeping `Sil` as an abbreviation with the same notations should limit the churn
   to places that name constructors directly.
-- Choice for constructing paths (open decision 2) affects steps 8, 12 and 13.
-- The validation lemma in step 8 may be the hardest proof before Fair_p; it can stay admitted
-  without blocking fobs.
-- Pointed state spaces with discrete components (open decision 3) must fit the typeclass
-  discipline.
-- Infinitely many classes interact with marker emission (open decision 1) and budgets.
+- Choice for constructing paths (open decision 1) is on the main line: the validation lemma of
+  step 8 and the soundness of the fair simulation in step 12 both need it.
+- The validation lemma in step 8 may be the hardest proof before the fair simulation; it can
+  stay admitted without blocking fobs.
+- The fair simulation (step 12) is a new definition, and its soundness is the main proof of the
+  main line.
+- Fairness of composite runs without budgets (open decision 3) decides what fobs and protocols
+  must expose, and whether composite labels must record classes.
+- Pointed state spaces with discrete components (open decision 2) must fit the typeclass
+  discipline; only the deferred track needs them.
+- In the deferred track, infinitely many classes interact with budgets (countable choice).

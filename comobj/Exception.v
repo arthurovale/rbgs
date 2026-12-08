@@ -120,6 +120,10 @@ Proof.
   apply functional_extensionality. intros exc. destruct exc; reflexivity.
 Qed.
 
+Definition graded_exc_ext {A B} (mor : (fst A -> fst B) * (snd A -> Exc (option (fst B)) (snd B))) : 
+  Exc (option (fst A)) (snd A) -> Exc (option (fst B)) (snd B) :=
+  ex_fmap (option_map (fst mor)) ;; exc_ext (snd mor).
+
 Module ExcBase <: Category.
 
   Definition t : Type := Type * Type.
@@ -131,34 +135,79 @@ Module ExcBase <: Category.
   Definition id (A : t) : m A A := (id, ev).
 
   Definition compose {A B C} (g : m B C) (f : m A B) : m A C :=
-    (fst f ;; fst g, exc_kl_compose (snd g) (snd f ;; ex_fmap (option_map (fst g)))).
+    (fst f ;; fst g, snd f ;; graded_exc_ext g).
+
+  Lemma graded_exc_ext_id A : graded_exc_ext (id A) = fun x => x.
+  Proof.
+    apply functional_extensionality. intros [l | [k |]]; reflexivity.
+  Qed.
+
+  Lemma graded_exc_ext_compose {A B C} (g : m B C) (f : m A B) :
+    graded_exc_ext (compose g f) = graded_exc_ext f ;; graded_exc_ext g.
+  Proof.
+    apply functional_extensionality. intros [l | [k |]]; reflexivity.
+  Qed.
 
   Proposition compose_id_left {A B} (f : m A B) :
     compose (id B) f = f.
   Proof.
-    destruct f as [f1 f2]; unfold compose, id, exc_kl_compose; cbn [fst snd].
-    f_equal; apply functional_extensionality; intros x; cbn [fcomp].
-    destruct (f2 x) as [b | [k |]]; reflexivity.
+    destruct f. unfold compose. rewrite graded_exc_ext_id. reflexivity.
   Qed.
 
   Proposition compose_id_right {A B} (f : m A B) :
     compose f (id A) = f.
   Proof.
-    destruct f as [f1 f2]; unfold compose, id, exc_kl_compose; cbn [fst snd].
-    f_equal; apply functional_extensionality; intros x; reflexivity.
+    destruct f. reflexivity.
   Qed.
 
   Proposition compose_assoc {A B C D} (f : m A B) (g : m B C) (h : m C D) :
     compose (compose h g) f = compose h (compose g f).
   Proof.
-    destruct f as [f1 f2], g as [g1 g2], h as [h1 h2];
-    unfold compose, exc_kl_compose; cbn [fst snd].
-    f_equal; apply functional_extensionality; intros x; cbn [fcomp].
-    destruct (f2 x) as [b | [k |]]; reflexivity.
+    unfold compose at 1 3. rewrite graded_exc_ext_compose. reflexivity.
   Qed.
 
   Include CategoryTheory.
 End ExcBase.
+
+Module ExcExt <: FaithfulFunctor ExcBase SET.
+
+  Definition omap (A : ExcBase.t) : SET.t := Exc (option (fst A)) (snd A).
+
+  Definition fmap {A B} (f : ExcBase.m A B) : SET.m (omap A) (omap B) :=
+    graded_exc_ext f.
+
+  Proposition fmap_id A :
+    fmap (ExcBase.id A) = SET.id (omap A).
+  Proof.
+    apply ExcBase.graded_exc_ext_id.
+  Qed.
+
+  Proposition fmap_compose {A B C} (g : ExcBase.m B C) (f : ExcBase.m A B) :
+    fmap (ExcBase.compose g f) = SET.compose (fmap g) (fmap f).
+  Proof.
+    apply ExcBase.graded_exc_ext_compose.
+  Qed.
+
+  Include FunctorTheory ExcBase SET.
+
+  Proposition faithful {A B} (f g : ExcBase.m A B) :
+    fmap f = fmap g -> f = g.
+  Proof.
+    destruct f as [f1 f2], g as [g1 g2]. intros H. f_equal.
+    - apply functional_extensionality. intros k.
+      apply (f_equal (fun h => h (ex (Some k)))) in H.
+      injection H as H. exact H.
+    - apply functional_extensionality. intros l.
+      apply (f_equal (fun h => h (ev l))) in H.
+      exact H.
+  Qed.
+
+  Proposition fmap_ev_eq {A B} (f : ExcBase.m A B) (l : snd A) :
+    fmap f (ev l) = snd f l.
+  Proof.
+    reflexivity.
+  Qed.
+End ExcExt.
 
 Module PSET := Prod SET SET.
 
