@@ -9,9 +9,6 @@ Require Import comobj.VisLTS.
 
 Require Import Stdlib.Logic.FunctionalExtensionality.
 
-
-Local Abbreviation id := (fun x => x).
-
 (** * Traces *)
 
 (** ** Definition, Bissimulation and Equality *)
@@ -20,7 +17,9 @@ Local Abbreviation id := (fun x => x).
 
 CoInductive Tr E := 
 | Tr_div : Tr E
+| Tr_done : Tr E
 | Tr_step : E -> Tr E -> Tr E.
+Arguments Tr_done {_}.
 Arguments Tr_div {_}.
 Arguments Tr_step {_} _ _.
 
@@ -28,6 +27,7 @@ Declare Scope tr_scope.
 Delimit Scope tr_scope with tr.
 Bind Scope tr_scope with Tr.
 
+Notation "✓" := Tr_done : tr_scope.
 Notation "↺" := Tr_div : tr_scope.
 Notation "e ⋅ t" :=(Tr_step e t) (at level 60, right associativity) : tr_scope.
 
@@ -36,6 +36,7 @@ Open Scope tr_scope.
 Definition Tr_frob {E} (t : Tr E) : Tr E := 
   match t with
   | ↺ => ↺
+  | ✓ => ✓
   | e ⋅ tl => e ⋅ tl
   end.
 
@@ -47,6 +48,7 @@ Qed.
 (** It's notion of equality is necessarilly bisimulation *)
 CoInductive Tr_bisim {E} : Tr E -> Tr E -> Prop := 
 | Tr_bisim_div : Tr_bisim ↺ ↺
+| Tr_bisim_done : Tr_bisim ✓ ✓
 | Tr_bisim_step e tr e' tr' : 
     e = e' -> Tr_bisim tr tr' -> Tr_bisim (e ⋅ tr) (e' ⋅ tr').
 
@@ -54,6 +56,7 @@ CoInductive Tr_bisim {E} : Tr E -> Tr E -> Prop :=
 Lemma Tr_bisim_coind {E} (R : Tr E -> Tr E -> Prop) :
   (forall s t, R s t -> 
     match s, t with
+    | ✓, ✓ => True
     | ↺, ↺ => True
     | e ⋅ s', e' ⋅ t' => e = e' /\ R s' t'
     | _,_ => False
@@ -61,38 +64,27 @@ Lemma Tr_bisim_coind {E} (R : Tr E -> Tr E -> Prop) :
   forall s t, R s t -> Tr_bisim s t.
 Proof.
   intros H. cofix CIH. intros s t HI.
-  specialize (H s t HI). destruct s as [| e s'], t as [| e' t'].
-  - constructor.
-  - contradiction.
-  - contradiction.
-  - destruct H. constructor. assumption. apply CIH. assumption.
+  specialize (H s t HI). destruct s as [ | | e s'], t as [ | | e' t']; 
+  try constructor; try contradiction.
+  - destruct H; assumption.
+  - destruct H. apply CIH. assumption.
 Qed.
 
 Global Instance Tr_bisim_equiv E : Equivalence (Tr_bisim (E := E)).
 Proof.
   split.
   - intros s. apply (Tr_bisim_coind eq); [| reflexivity].
-    clear s. intros s t Heq. subst. destruct t. 
-    + exact I.
-    + split; reflexivity.
+    clear s. intros s t Heq. subst. destruct t; easy.
   - intros s t H. apply (Tr_bisim_coind (fun s t => Tr_bisim t s)); [| assumption].
-    clear H s t. intros s t H. destruct s as [| e s'], t as [| e' t'].
-    + exact I.
-    + inversion H.
-    + inversion H.
-    + inversion H; subst. split; [reflexivity | assumption].
+    clear H s t. intros s t H. destruct s as [ | | e s'], t as [ | | e' t']; try easy. 
+    inversion H; subst. split; [reflexivity | assumption].
   - intros t1 t2 t3 t12 t23.
     apply (Tr_bisim_coind (fun t1 t3 => exists t2, Tr_bisim t1 t2 /\ Tr_bisim t2 t3));
       [| exists t2; split; assumption].
-    intros s t HI. destruct s, t; try (exact I).
-    + destruct HI as [t' [HIl HIr]]. destruct t'.
-      inversion HIr. inversion HIl.
-    + destruct HI as [t' [HIl HIr]].
-      destruct t'. inversion HIl. inversion HIr.
-    + destruct HI as [t' [HIl HIr]]. destruct t'.
-      * inversion HIl.
-      * inversion HIl; inversion HIr; subst. split. reflexivity.
-        exists t'. split; assumption.
+    intros s t HI. destruct HI as [t' [HIl HIr]].
+    destruct s, t; destruct t'; try easy.
+    inversion HIl; inversion HIr; subst. split. reflexivity.
+    exists t'. split; assumption.
 Qed.
 
 (** While not derivable, it is consistent and convenient to assume bisimulation implies equality *)
@@ -101,6 +93,7 @@ Axiom Tr_bisim_eq : forall E, forall (s t : Tr E), Tr_bisim s t -> s = t.
 (** ** DCPO structure *)
 CoInductive Tr_lce {E} : Tr E -> Tr E -> Prop := 
 | Tr_lce_div tr : Tr_lce ↺ tr
+| Tr_lce_done tr : Tr_lce ✓ tr
 | Tr_lce_step e tr e' tr' : 
   e = e' -> Tr_lce tr tr' -> Tr_lce (e ⋅ tr) (e' ⋅ tr').
 

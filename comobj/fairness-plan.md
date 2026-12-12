@@ -1,10 +1,17 @@
 # Fairness in coalgebra spans: design plan
 
-Status: design, not yet implemented. Last updated 2026-11-30: per-class divergence is dropped.
-Classes serve fairness only and are never observed; observations are fair traces with ✓ and ↺
-(divergence of the whole system), as in IOA. The paper's per-agent ÷ is recovered at the
-embedding, from calls left pending (§12). 2026-11-28: fobs is the grounding semantics; Fair_p is
-a deferred track.
+Status: design, not yet implemented. Nothing below is proved in Rocq; §14 lists what has to be.
+§16 records the alternatives that were considered and why they were set aside.
+
+History:
+- 2026-12-10: rewritten around two layers, protocols with classes and a scheduler that turns a
+  finished protocol into a plain coalgebra whose traces are its fair traces. This replaced the
+  2026-11-30 version, in which fairness was judged on runs (fobs) and refinement was proved with
+  a fair simulation.
+- 2026-12-11: mixed pairs are removed, so the labels are the drafts' [A & B] (§1).
+- 2026-12-11: no protocol is required to accept anything. A refusal discards the runs that
+  insist on the refused move (§3), and the property that implementations must have is stated
+  separately: being live (§7). Dead states, the reserved class and ⟨T⟩ are gone.
 
 This document describes how fairness is meant to work in the coalgebra-spans model formalized in
 `comobj/`. The drafts it builds on live in `async-ccal/drafts/coalgebra spans/` (v3 sources,
@@ -14,273 +21,485 @@ This document describes how fairness is meant to work in the coalgebra-spans mod
 
 | Term | Meaning |
 |---|---|
-| own move | a move a protocol initiates itself: a source request (A⁻), a target response (B⁺), a pair of both, or a silent step |
+| own move | a move a protocol initiates itself: a source request (A⁻), a target response (B⁺), or a silent step |
 | relay | a two-sided move where a neighbour initiates one half and the protocol completes the other in the same step |
-| join | a two-sided move A⁺×B⁻ that connects the initiatives of two neighbours |
+| mixed pair | a two-sided move of opposite signs: a join A⁺×B⁻, which needs both neighbours to move at once, or an all-own pair A⁻×B⁺, which the protocol initiates on both sides. Both are excluded (§1) |
 | class | a fairness class, as in an IOA partition; each protocol has its own class set K_σ, which is part of the protocol, not of its type. Classes are never observed |
-| class map | p_σ, assigning to each own visible move of σ a set of classes from K_σ (possibly empty) |
-| obligation map | g : L + T → set K, the classes a move discharges; empty for moves that carry no obligation |
-| active class | a class with an own move available in the current state |
-| budget | (deferred track, §4) a counter, picked by countable choice, bounding how long an active class may wait |
-| quiescent | no class is active: nothing is owed |
-| ✓ | marks a complete finite trace, produced at quiescent states |
+| serves | the class a step serves, if any: the class map's value on an own visible move, k on ɛ[k], none otherwise |
+| enabled | `en s`, the classes served by some step leaving s. In a composite, the sum of the components' |
+| at rest | `en s = ∅`: nothing is owed. These are exactly the states that offer ✓ |
+| refusal | a state refuses a neighbour's move when it has no step for it. An owed move that is refused forever makes the run unfair, so the run is discarded (§3) |
+| magic | a protocol in which some finite run that is reached has no fair completion; in the extreme it has no traces and refines everything |
+| live | the property that rules out magic and is preserved by composition: the protocol accepts every move of its neighbours and can always keep its own promises (§7) |
+| copycat | a buffering protocol cc : B ⊸ B; idempotent, and the identity of the Karoubi envelope (§10) |
+| scheduler | `Sched K`, a coalgebra holding one deadline per class; one implementation of fairness (§9) |
+| `Fair σ` | σ run in step with the scheduler: a plain coalgebra whose traces are the fair traces of σ. This is σ's fair interior |
+| realization | any coalgebra over σ whose runs are exactly σ's fair runs; `Fair σ` is one |
+| ✓ | marks a complete finite trace; offered at the states at rest |
 | ↺ | marks divergence of the whole system: the run ends in an infinite silent tail, or takes a ↺ transition |
-| dead end | a point where an owed move is impossible, so the run has no fair continuation and is excluded from the semantics |
 
 ## 0. Goal and scope
 
-- comobj formalizes the coalgebra-spans model. The model of the live compositional
-  linearizability paper is not formalized directly; it should be definable inside this one.
-- Fairness is weak fairness per class, as in IOA: a class that stays enabled eventually moves.
-  It is built into the semantics.
-- The grounding semantics is fobs (§8): fair runs, observed by their visible labels, ✓ and ↺.
-  Refinement is inclusion of fobs (§9), proved with a fair simulation that is sound for it.
-- Divergence is observed only for the whole system (↺), as in the drafts. Per-class divergence
-  markers were worked out and dropped (§13); the paper's per-agent ÷ is recovered at the
-  embedding (§12).
-- Deferred track: Fair_p (§4, §6), an operational route to the same traces through ordinary
-  saturation. The goal there is to show that ordinary refinement and simulation applied to
-  Fair_p σ agree with the main line.
-- Deferred: the starvation token ⊛. It is only needed for properties stated under arbitrary
-  scheduling, such as lock-freedom and wait-freedom.
+- The goal is a two-sided version of I/O automata to which the techniques of the live
+  compositional linearizability paper apply. It is not a mechanization of that paper; the
+  paper's model should be definable inside this one (§12).
+- A protocol is a coalgebra (a labelled transition system). The objects of the model are not
+  sets of traces and not pairs of specifications.
+- Refinement is trace refinement: the existing `refines`, applied to fair interiors (§6).
+- Fairness is weak fairness per class, as in IOA: a class that stays enabled is eventually
+  served. Each component is judged by its own enabledness. A protocol may have any number of
+  classes, so IOA automata with several tasks over shared state are expressible.
+- The design has two layers.
+  - Layer 1 (§1 to §7): protocols with classes. All composition happens here. Fairness is one
+    predicate on label sequences, and protocols form a category up to refinement with no side
+    condition.
+  - Layer 2 (§9): the scheduler. `Fair σ` is a plain coalgebra, with no classes, whose `traces`
+    are the fair traces of σ. It is applied once, to a finished protocol.
+- Accepting every input is a property, not a requirement. It is part of being live (§7), which
+  is asked of implementations and is what makes a refinement say something about every situation
+  the implementation reaches.
+- Fairness does not depend on the natural numbers. It is defined by the predicate of §5; the
+  scheduler with ℕ deadlines is one implementation, justified by a theorem, and can be replaced.
+- Divergence is observed only for the whole system (↺), as in the drafts. The paper's per-agent
+  ÷ is recovered at the embedding (§12).
+- Deferred: the starvation token ⊛, needed only for properties stated under arbitrary
+  scheduling, such as lock-freedom and wait-freedom; and a simulation rule for refinement that
+  does not require choosing deadlines by hand (§6).
 
 ## 1. Interfaces and labels
 
 - A signature is A = (A⁻, A⁺). A⁻ events are initiated by A's client and A⁺ events by A's
   provider, so σ : A ⊸ B is the client of A and the provider of B. Signatures carry no class
   information (§2).
-- σ is labelled by [A] & [B] = [A]×[B] + [A] + [B]: the product in Set_ε of the flattened label
-  sets. Mixed pairs are included.
-- Composition does not need signatures: it synchronizes on [B] and hides, using the label
-  composition table from the drafts.
+- σ is labelled by the drafts' [A & B]: the one-sided events of [A] and [B], and the pairs of
+  the same sign, A⁻×B⁻ and A⁺×B⁺. The mixed pairs, A⁻×B⁺ and A⁺×B⁻, are excluded. This is the
+  only condition on a protocol's labels.
+- Composition synchronizes on [B] and hides, using the label composition table from the drafts.
+  Composing two labels without mixed pairs never produces one (the drafts' polarity coherence).
 - Ownership splits σ's labels three ways:
 
 | Part | Labels | Meaning |
 |---|---|---|
-| Own | A⁻, B⁺, A⁻×B⁺ | σ initiates every half |
+| Own | A⁻, B⁺ | σ initiates |
 | Relay | A⁻×B⁻, A⁺×B⁺ | a neighbour initiates one half, σ completes the other |
-| Env | A⁺, B⁻, A⁺×B⁻ | neighbours initiate; A⁺×B⁻ joins two neighbours |
+| Env | A⁺, B⁻ | a neighbour initiates |
 
-- Optional well-formedness classes: no joins; no mixed pairs (this recovers the drafts'
-  [A & B]); receptivity.
+- Every pair is a relay, and every own visible move is one-sided. So a step has at most one
+  initiator.
+- A relay needs the neighbour on the other side to accept σ's half in the same step. If that
+  neighbour refuses, the relay does not happen, so a relay passes refusals on unchanged. Typical
+  uses: the identity, synchronous relabelling, global events (crash, later ⊛).
+- Ownership is stable under composition: by cases on the composition table, a composite step
+  that serves a class is silent or has a one-sided Own label, every composite pair is a relay,
+  and each composite step serves the class of at most one component.
+- The drafts' treatment of [A & B] in `Untitled.txt` applies again: no dualization of the
+  source, the polarity-coherence lemma, and Approaches I and II for defining composition. The
+  roadmap says how the label set is represented in Rocq.
 
-### Paired moves
+### Why no mixed pairs
 
-| | Relay (a⁻, b⁻), (a⁺, b⁺) | All-own pair (a⁻, b⁺) | Join (a⁺, b⁻) |
-|---|---|---|---|
-| Who initiates | a neighbour starts it; σ completes it | σ, on both sides | both neighbours |
-| Classified by | the neighbour that initiates it | σ | each neighbour, for its own half |
-| Obligation for σ | none | the classes p_σ gives it | none; each neighbour enforces its own half |
-| Typical use | identity, synchronous relabelling, global events (crash, later ⊛) | IOA broadcast outputs, synchronous replication | rendezvous channel |
+**Joins (a⁺, b⁻).** Both neighbours initiate, and σ takes each half only together with the
+other.
 
-- An all-own pair needs both neighbours to accept in the same step; if either refuses forever,
-  the run is unfair and excluded (with budgets, a dead end).
-- A join couples the neighbours' schedules: runs in which one neighbour's owed half is refused
-  forever are unfair and excluded (with budgets, runs whose budgets don't line up dead-end).
-  This is how a rendezvous blocks.
-- Labels of a composite are not classified by ownership: σ's all-own pair synchronized with
-  τ's join can surface as a relay at the composite's boundary. This is harmless because a
-  composite's fairness is judged per component (§5); ownership only matters for well-formedness
-  of base protocols.
-- With mixed pairs included, the drafts' polarity-coherence lemma, Approaches I/II, and the
-  "why not dualize" remark in `Untitled.txt` are no longer needed.
+- A protocol that takes a move only as a join refuses that move on its own. So a join is a
+  refusal in disguise: it discards runs (§3), and such a protocol is not live (§7).
+- In a protocol that also accepts each half on its own, a join would only add a step with two
+  initiators, serving a class of each neighbour.
+- A rendezvous is therefore not a primitive. Blocking is written with calls and returns:
+  send(v) is always accepted, and its return is owed only once a receiver has called recv.
+
+**All-own pairs (a⁻, b⁺).** σ initiates both halves, and the step serves one class. They were
+sound, and were removed on 2026-12-11: with joins gone they were the only mixed pair left, and
+without them the label set is exactly the drafts' [A & B]. What is given up is atomic broadcast,
+one move seen by both neighbours in the same step (an IOA output that the partner consumes,
+synchronous replication). Such a move now takes two steps, or is re-exported by its receiver
+through a relay (§12).
 
 ## 2. Classes
 
 - Classes belong to the protocol, as IOA's partition belongs to the automaton and not to its
   signature. A protocol σ : A ⊸ B packages its state space S_σ, its class set K_σ and its class
   map p_σ. The type A ⊸ B depends only on the signatures.
-- Obligations sit only with the initiator. p_σ assigns a set of classes from K_σ only to moves σ
-  initiates: one-sided A⁻ and B⁺ events, all-own pairs (a⁻, b⁺), and silent steps. A move given
-  the empty set carries no obligation. Each class is checked against σ's own enabledness.
+- Obligations sit only with the initiator. p_σ assigns a class, or none, only to moves σ
+  initiates: A⁻ and B⁺ events, and silent steps. A move with no class is optional; a move with
+  a class is owed.
 - A class may group moves on both interfaces and silent steps, as an IOA task can mix outputs
   and internal actions.
-- Silent steps carry their class as a tag ε_k with k ∈ K_σ, or no class (ε_∅). Silent steps
-  need classes: otherwise a protocol in the middle of internal work has no active class, gets a
-  premature ✓, and may idle forever in a composite.
-- σ's obligation map g_σ is p_σ on own moves, {k} on ε_k, and empty on relays, joins,
-  environment moves and ε_∅. Finiteness plays no role.
+- Silent steps carry their class as a tag ɛ[k] with k ∈ K_σ, or no class (ɛ[∅]). Silent steps
+  need classes: otherwise a protocol in the middle of internal work would be at rest, offer ✓,
+  and be allowed to idle forever in a composite.
 - Receivers carry no classes for events they receive. A protocol that initiates nothing (the
-  identity, neutral copycats, chan) automatically carries no obligations.
-- Protocols carry no assumptions about their environment. Fairness of the environment is
-  obtained by composing with an environment protocol that guarantees it, or with a client
-  policy (§10).
+  identity) carries no obligations.
+- Protocols carry no fairness assumptions about their environment. The one way a protocol
+  assumes something about its environment is by refusing a move (§3). Fairness of the
+  environment is obtained by composing with an environment protocol that guarantees it (§10).
 - Why not enforce classes on the receiving side: a receiver's obligation would be pending
   whenever the receiver is willing to accept the move, while the initiator is bound only
   relative to its own enabledness. These do not match, so a fair initiator that stops offering a
   move would still make the receiver's runs unfair, and σ ; id = σ would fail.
-- Classes are never observed: they decide which runs are fair, and fobs records only visible
-  labels, ✓ and ↺ (§8). So protocols with unrelated class sets are compared directly, with no
-  relabelling (§9).
+- Classes are never observed: they decide which runs are fair, and traces record only visible
+  labels, ✓ and ↺. So protocols with unrelated class sets are compared directly, with no
+  relabelling (§6).
 - A composite σ ; τ : A ⊸ C has classes K_σ + K_τ. Since classes belong to the protocol, not
   its type, the composite is again a protocol A ⊸ C.
 
-## 3. What an author writes
+## 3. Protocols
 
-- σ : S → Pd(F_{L,T} S), with F_{L,T} S = ⇑_ε(L + T) ⊗ ⇑S, where L = [A] & [B] and T = K_σ is
-  the set of silent tags. This is the drafts' shape over the label set L + T. The extra T labels
-  are tagged silent steps ε_k; ε_∅ is the ordinary ε. The author also gives the class map p_σ on
-  own visible moves.
+```
+σ : A ⊸ B
+  states      S, with a start state
+  classes     K_σ
+  steps       s —x→ s′       x a label of [A & B], or silent: ɛ[∅] or ɛ[k]
+  class map   p_σ, giving each own visible label a class or none
+
+  serves x    p_σ x on an own visible move;  k on ɛ[k];  none otherwise
+  en s        the classes served by some step leaving s
+  ✓ at s      when en s = ∅
+```
+
+- There is no well-formedness condition beyond the label set. In particular a state may refuse
+  a move its neighbour initiates.
+- A protocol with no classes is at rest everywhere, so it may stop anywhere.
 - Divergence of the whole system is written as a step into the bottom state ↺_S, or as a silent
-  loop. Authors never write ✓.
-- In Coq, silent kinds are structured: labels are `Exc (option K_σ) L`, where `ex None` is the
-  untagged ɛ and `ex (Some k)` is ɛ_k, and `Sil L` is the instance with K = Empty_set.
-  [Tsil](SilLTS.v#L39) is indexed by the pair (K, L). A protocol is a record bundling the state
-  type, its order, the class type K_σ, the class map, and the coalgebra.
+  loop. Authors never write ✓: it is offered exactly at the states at rest.
+- In Rocq, labels are `Exc (option K_σ) L`, where `ex None` is ɛ[∅] and `ex (Some k)` is ɛ[k].
+  [Tsil](SilLTS.v#L36) is indexed by the pair (K, L).
 
-## 4. Fair_p: budgets (deferred track)
+### Refusals
 
-On the main line, fairness is judged on runs by fobs (§8), and no budgets appear. Fair_p is the
-operational presentation of the same fairness, kept for the deferred track.
+A state refuses a neighbour's move when it has no step labelled by it and no relay for it.
+Composition makes runs disappear in two different ways.
 
-Fair_p is applied once to each raw protocol. Its states are pairs (s, b), where b gives a
-budget to each active class.
+- **An alternative nobody takes.** A service accepts an operation its client never calls.
+  Nobody owes anything, and every finite run that does happen can still be completed fairly.
+  This is harmless.
+- **An owed move that is refused forever.** The move stays enabled for its initiator and is
+  never served, so the run is unfair (§5) and has no trace. The run is discarded.
 
-- Fair_p is generic in the label set: it only needs a label set L, silent tags T, classes K,
-  and an obligation map g : L + T → set K. The protocol's class map supplies g (§2); ownership
-  enters only through the well-formedness condition that g is non-empty only on own moves.
-  Infinitely many simultaneously active classes are handled by countable choice, picking
-  budgets so that only finitely many expire by any given step.
-- Class k is active at s if some move ℓ available at s has k ∈ g(ℓ).
-- A move ℓ is allowed only if every active class outside g(ℓ) has a positive budget.
-  Afterwards each class in g(ℓ) gets a fresh budget by countable choice, if it is still active.
-- Every step uses up one unit of the budget of each active class it does not discharge. While
-  some budget is 0, only moves discharging that class may happen.
-- A class that becomes active gets a fresh budget; one that becomes inactive loses it. This
-  gives weak fairness.
-- Fair_p adds a ✓ transition at every state with no active class.
-- There is no ⊛ yet: if a budget runs out and the move it forces is impossible, the run
-  dead-ends and is removed.
+So a refusal is an assumption about the environment: "my neighbour will not insist on this move
+now". Runs that violate the assumption forever are discarded.
 
-## 5. Composition
+**Example.** σ owes b. τ outputs x, stops, and never takes b. Operationally x happens and σ
+waits. σ's class is enabled forever and never served, so σ ; τ has no traces at all, and refines
+every specification, including "x never happens". Such a composite is magic. §7 gives the
+property that rules it out.
 
-- Composition is defined on raw protocols: σ ; τ = step(σ•, τ•), with plain idling.
-- A composite run is fair if its projection onto each component is fair for that component,
-  judged with the component's own enabledness. So a component can idle forever only when it is
-  quiescent, and a move σ offers that τ refuses forever keeps σ's class active, so the run is
-  unfair and excluded. How fobs gets the components' enabledness is open (§16).
-- In the deferred track, composing budgeted protocols gives the same runs: σ•'s idle steps use
-  up budgets, and a refused owed move is a dead end.
-- A composite step discharges the classes its initiating components assign to it: σ's classes
-  for σ's own halves and silent steps, τ's classes for τ's. A hidden join in S ; chan ; R
-  discharges both S's and R's. Whether the composite's labels must record this depends on how
-  composite fairness is stated (§16).
-- ✓ synchronizes: the composite offers ✓ only if both sides do.
-- fobs(σ ; τ) is determined by fobs σ and fobs τ, as in IOA: the trace is their merge,
-  synchronized on B with B hidden; it ends with ✓ if both do, and with ↺ if it has finitely many
-  visible labels while some component runs forever.
-- The composite's classes are K_σ + K_τ (§2).
-- Unit and associativity laws hold up to canonical relabelling of classes, just as states
-  already compose up to S × T: the identity has no classes, so σ ; id has K_σ + ∅ ≅ K_σ, and
-  associativity uses the associativity isomorphism of +.
+- Blocking that should be kept is written as "not enabled", not as a refusal. With calls and
+  returns, a call is always accepted, and its return is owed only once it can be given. A
+  blocked party is then one whose own step is not enabled, and its runs are kept.
+- A refusal is the right tool when discarding is intended, as in §11, where a sequential object
+  refuses a call while it is busy.
+- Relation to the previous version, which required every protocol to accept everything and
+  wrote "dead states": a protocol that refuses i in state s should have the same fair traces, in
+  every context, as one that accepts i in s and moves to a state that accepts everything and can
+  never be at rest.
 
-## 6. Computing traces operationally (deferred track)
+## 4. Composition
 
-On the main line, traces are given by fobs (§8). This section is the operational route to the
-same traces, for a protocol, possibly a composite one:
+For σ : A ⊸ B and τ : B ⊸ C, the composite σ ; τ has states (s, t) and classes K_σ + K_τ.
 
-1. Fair_p (§4), applied to each component.
-2. Milner saturation removes every silent step, whatever its tag; an infinite silent tail
-   becomes ↺.
-3. Linear behaviour gives traces, including ✓ and ↺.
+- **σ alone:** a step of σ that does not touch B. τ stays put.
+- **τ alone:** the same on the other side.
+- **Synchronized:** both steps carry the same B move, which is hidden. The A and C parts
+  remain, following the drafts' label composition table.
+- A composite step serves the class of the component that initiates it.
+- `en (s, t) = en s + en t`. Each side's enabledness is its own, even when the other side
+  refuses the move. So a class can be enabled in the composite at a state where no step serves
+  it.
+- ✓ is offered when both sides offer it.
+- There are no idle steps: a component that does not move is simply not part of the step.
 
-Theorem (deferred): traces(Sat(Fair_p σ)) = fobs(σ).
+The composite is again a protocol, in a more general sense than §3: the class a visible step
+serves is recorded on the step, not computed from its label, and `en` is given, not derived. The
+same visible label can arise in two ways with different classes. For example a⁻ comes from σ's
+own move a⁻, or from τ's own move b⁻ through σ's relay (a⁻, b⁻). The protocols of §3 are the
+special case where both are derived.
 
-## 7. Shapes at a glance
+- The identity has one state, relays only, and no classes. It is neutral: σ ; id = σ.
+- Unit and associativity laws hold up to canonical renaming of classes, just as states already
+  compose up to S × T: σ ; id has K_σ + ∅ ≅ K_σ, and associativity uses the associativity
+  isomorphism of +.
+- How an explicit ↺ transition of one component composes is open (§15).
 
-| Stage | Coalgebra |
-|---|---|
-| raw | S → Pd(F_{L,T} S) |
-| after Fair_p | S × B → Pd(F_{L,T}(S × B)) |
-| composite | built from F^idle on each side → Pd(F_{L_A & L_C, T′}(…)), with T′ the silent tags of the composite (§16) |
-| saturated | S → Pd(G_L S) |
-| traces | S → Pd(Tr_L) |
+## 5. Fairness
 
-- The row "after Fair_p" belongs to the deferred track; on the main line the composite is built
-  from raw protocols.
-- F_{L,T} S = (⇑(L + T + 1) ⊗ ⇑S) ⊕ Σ
-- G_L S = (⇑L ⊗ ⇑S) ⊕ Σ
-- Σ = {↺, ✓}
-- F^idle adds a copy of ⇑S for idle steps.
+A run is recorded as a sequence of entries (E, c, v):
+- E is the set of classes enabled in the state the step leaves;
+- c is the class the step serves, if any;
+- v is the visible label, if any.
 
-## 8. Meaning: fobs, the grounding semantics
+These sequences are the existing `traces` of the protocol with every step made visible.
 
-- fobs(σ) takes the fair runs of σ and observes each one:
-  - keep its visible labels;
-  - end with ✓ if the run stops quiescent;
-  - end with ↺ if it ends in an infinite silent tail or takes a ↺ transition;
-  - otherwise the trace is infinite.
-- For composites, a run is fair if its projection onto each component is fair for that
-  component (§5).
-- Divergence is observed only for the whole system. A part of the system that stops making
-  visible progress while others continue shows only as an infinite trace in which it never moves
-  again, for instance a call that is never answered. Whether it spins or is stuck is not
-  observed (§13).
-- Validation: with no classes, fobs is the existing semantics, traces(Sat σ).
-- Deferred track: traces(Sat(Fair_p σ)) = fobs(σ).
-- How a run can end:
+```
+fair w   :=  w ends with ✓ or ↺,
+         or  w is infinite and every class k has infinitely many entries with c = k or k ∉ E
+```
 
-| Ending | Meaning |
-|---|---|
-| w✓ | complete: nothing owed |
-| w↺ | divergence of the whole system |
-| infinite | the run goes on forever with infinitely many visible labels |
-| dead end | an owed move is impossible; the run is removed |
+- **Fair traces:** take the fair sequences, keep the visible labels, drop the silent entries,
+  and turn an infinite silent tail into ↺.
+- With no classes every sequence is fair, and the fair traces are the plain traces
+  `traces (louden σ)` of the protocol, which offers ✓ at every state.
 
-## 9. Refinement
+**Example.** P loops on an unclassed `a` and has a silent exit ɛ[k] to a state at rest. On
+`a a a …` every entry has k in E and does not serve k, so the sequence is not fair. P's fair
+traces are `aⁿ✓`.
 
-- Refinement is inclusion of fobs: σ ⊑ σ′ iff fobs σ ⊆ fobs σ′, for σ, σ′ : A ⊸ B. Classes are
-  never observed, so σ and σ′ may have unrelated class sets and need no relabelling.
-  - It is reflexive and transitive.
-  - It is preserved by composition, since fobs(σ ; τ) is determined by fobs σ and fobs τ (§5),
-    and nothing is inferred from context: a run in which a partner refuses an owed move forever
-    is unfair and excluded.
-- Refinement is proved with a fair simulation, sound for inclusion of fobs. Like the existing
-  simulation, it is a coinductive game with obligations that must be met within finitely many
-  steps stated inductively inside it. On top of that, it matches ✓ and keeps the simulating run
-  fair; divergence of the whole system is matched as the existing simulation already does. The
-  existing simulation stays for systems without classes.
-- Deferred track: ordinary refinement and the existing simulation, applied to Fair_p σ and
-  Fair_p σ′, agree with refinement and the fair simulation.
-- IOA-style fairness, judged in the composite, gives the same traces for a single protocol. In a
-  composite it keeps more runs when a partner refuses own moves. The two agree when protocols
-  are receptive.
-- Refinement cannot be made vacuous by assumptions: no protocol carries receiver-side
-  assumptions, so an implementation cannot assume more than its specification.
+**Composition lemma (to prove).** The fair runs of σ ; τ are the pairs of a fair run of σ and a
+fair run of τ that agree on B. A component that moves only finitely often in the composite must
+end at rest, which is its ✓. So the fair traces of σ ; τ are determined by those of σ and τ:
+their merge, synchronized on B with B hidden, ending with ✓ if both do, and with ↺ if it has
+finitely many visible labels while some component runs forever.
 
-## 10. Where idempotents fit
+- The lemma holds because each component is judged by its own enabledness. It does not need any
+  protocol to accept anything.
+- A pair of fair runs that agree on B never contains an owed move refused forever. This is how
+  the lemma accounts for discarded runs.
 
-- Fairness of the environment comes from outside the protocol: compose with an environment
-  protocol that guarantees it, or with a client policy, i.e. an idempotent that filters traces.
-  For example V_f = V ; C_fair, where the client C_fair initiates 1 and 2 with classes {1} and
-  {2} and always offers both.
-- Idempotents express conditions on traces: assumptions on the environment, and obligations
-  made visible through call/return.
-- They cannot create fairness that depends on what is enabled: id_f ; − ; id_f is monotone and
-  preserves joins, while fairness is neither. Silent divergence also passes through them.
-- Copycats: the forwarding moves are own moves. If the copycat classifies them, it is fair
-  (this is the paper's ⟦I_E⟧); if it leaves them unclassified, it may stall forever.
+## 6. Refinement
 
-## 11. Examples
+- σ ⊑ σ′ iff the fair traces of σ are included in those of σ′, for σ, σ′ : A ⊸ B. Classes are
+  never observed, so σ and σ′ may have unrelated class sets.
+- By the realization theorem (§9) this is `refines (Fair σ) (Fair σ′)`, the existing trace
+  refinement, for any choice of realization.
+- It is reflexive and transitive.
+- It is preserved by composition: σ ⊑ σ′ implies σ ; τ ⊑ σ′ ; τ, by the composition lemma.
+- So protocols form a category up to refinement, with the identity of §4, and with no side
+  condition.
+- What I ⊑ S says depends on I:
+  - if I is live (§7), every finite run of I extends to a fair trace, which is then a trace of
+    S. The refinement speaks about every situation I reaches;
+  - if I is not live, I ⊑ S may hold only because I's bad runs were discarded.
 
-- Identity: diagonal relays only, so no obligations.
-- Rendezvous: chan : Snd ⊸ Rcv with moves (send(v), recv(v)) ∈ Snd⁺ × Rcv⁻, which are joins.
-- Synchronous replication: the primary's step (replicate(v)⁻, ok⁺) ∈ Backup⁻ × Store⁺, an
-  all-own mixed pair.
-- Fair client: V only accepts 1 and 2, so it carries nothing. The client C_fair initiates them,
-  puts them in classes {1} and {2}, and always offers both, so V ; C_fair gives V_f.
+  S need not be live.
+- Proof technique. The existing simulation is sound for `refines`, so it applies to `Fair σ` and
+  `Fair σ′`, but the simulating side must then choose deadlines. A rule stated directly on the
+  classed protocols is still to be designed (§15).
+
+## 7. Live protocols
+
+Discarding is harmless in a specification and dishonest in an implementation. The property that
+separates them:
+
+σ is **live** when
+- **(a)** every reachable state accepts every move a neighbour can initiate: for each a⁺ a step
+  labelled a⁺ or a relay (a⁺, b⁺), and for each b⁻ a step labelled b⁻ or a relay (a⁻, b⁻);
+- **(b)** from every reachable state, σ can choose its own moves so that the run is fair,
+  whatever its neighbours do.
+
+Condition (a) says σ assumes nothing about its neighbours. Condition (b) says σ can keep its own
+promises. In (b), σ follows a rule that picks one of its own steps at each of its turns, or
+waits when it is at rest, and every run that follows the rule and gives σ infinitely many turns
+is fair. The exact form is open (§15).
+
+To prove (§14):
+- A protocol that never refuses is live. Its rule is to serve the class that has waited
+  longest.
+- The identity and the copycats are live.
+- If σ and τ are live, so is σ ; τ. Each side's own moves towards the other are accepted by (a),
+  so both rules can be followed together, and by the composition lemma the run is fair.
+- A live protocol is free of magic: every finite run extends to a fair one.
+
+Why (b) is a game. The simpler "every finite run extends to a fair one" is not preserved by
+composition: the extension may rely on inputs that the neighbour never sends. Conditions (a) and
+(b) together are close to what Dill and Abadi–Lamport call receptiveness.
+
+What does not need liveness:
+- the category, the preservation of refinement by composition, and the definition of
+  refinement;
+- specifications;
+- building blocks. A sequential object T is not live, and T ; cc is (§11). So being live is
+  sufficient for a composite to be free of magic, not necessary;
+- a live protocol composed with one that is not live can still be magic.
+
+## 8. Why fairness is a predicate and not a property of plain traces
+
+Two facts force this shape.
+
+- **Plain labels cannot tell fair from unfair.** Let P′ loop on `a` with no exit. P and P′ have
+  the same visible events, and `a a a …` is unfair in P and fair in P′. So enabledness per class
+  has to be recorded somewhere. Here it is `en`.
+- **A fair object with plain traces must refuse inputs.** The fair copycat accepts a call from
+  above in every state. The run in which it accepts calls forever and forwards nothing is a
+  plain run, and it is unfair. Any coalgebra whose plain traces are exactly the fair ones must
+  therefore refuse a call at some point, so it is not live. The objects that are composed carry
+  classes and a predicate, and the plain fair objects are derived and used last.
+
+A third fact explains why layer 2 needs memory: P's fair traces `aⁿ✓` do not contain their limit
+`a a a …`, and a coalgebra whose plain traces form such a set needs unbounded state.
+
+## 9. The scheduler and `Fair`
+
+The scheduler depends only on the class set. It is the fair identity, in the form it can take:
+it acts on the entries of §5, not on A and B.
+
+```
+Sched K
+  states   d : K → ℕ                    a deadline per class
+  steps    d —(E, c, E′)→ d′            when every k in E and E′ with c ≠ k has d′ k < d k
+
+Fair σ     σ run in step with Sched K_σ
+  states   (s, d), starting from (s₀, d) for every d
+  steps    (s, d) —x→ (s′, d′)          when s —x→ s′ and d —(en s, serves x, en s′)→ d′
+  ✓        at (s, d) when σ offers ✓ at s
+  classes  none: every ɛ[k] becomes ɛ[∅]
+```
+
+A class that keeps waiting across a step must see its deadline drop. Any other deadline may be
+reset to anything.
+
+**Example.** In `Fair P`, an `a` step from (p, n) needs a smaller deadline, so at most n of them
+happen before the exit. The traces of `Fair P` are `aⁿ✓` for every n, and `a a a …` is not among
+them.
+
+**Realization theorem (to prove).** `traces (louden (Fair σ))` equals the fair traces of σ.
+- An unfair run would make one deadline drop forever, which ℕ forbids.
+- For a fair run, set each deadline to the number of steps until that class is next served or
+  disabled.
+- Deadline choice is infinite silent branching. `louden` takes its least fixpoint by transfinite
+  iteration, so it handles this.
+- The theorem holds for any protocol, live or not. A class whose move is refused keeps waiting,
+  its deadline runs out, and the run stops without ✓, so it has no trace.
+
+**ℕ is not part of any definition.**
+- A realization of σ is any coalgebra σ̂ with a map π to σ's states, whose steps project to
+  steps of σ, and whose runs are exactly σ's fair runs. All realizations have the same traces.
+- `Fair σ` is one realization. Ordinal deadlines, or a round-robin pointer when K is finite,
+  would be others.
+- Soundness of a realization can be stated without sequences or numbers: for every class k and
+  state ŝ, `inev k ŝ` holds, the least predicate such that k is not enabled at π ŝ, or every
+  step from ŝ serves k or leads to a state satisfying `inev k`.
+
+**`Fair σ` is not live** (§8): `Fair cc` with a zero deadline on forwarding refuses the next
+call. This is harmless because nothing is composed after `Fair`.
+
+**Realize last.** `Fair σ ; Fair τ` with plain composition is wrong: σ's deadlines only tick on
+σ's steps, so τ can run forever while σ's owed move waits. Compose the classed protocols first,
+then apply `Fair` once.
+
+**Fair composition and the fair identity.**
+- Fair composition is `σ ;_f τ := Fair (σ ; τ)`. The scheduler ranges over K_σ + K_τ, so it is
+  shared by both sides. A base protocol with several tasks is handled by the same `Fair`.
+- `id ;_f σ ;_f id = Fair σ`, because the identity has no classes and is neutral. This holds
+  almost by definition; the content is in the realization theorem.
+- The fair interior of σ is `Fair σ`.
+- A second-level operator that composes two realized protocols fairly, using ✓ as "at rest",
+  may be possible. It has not been worked out and the design does not need it.
+
+## 10. Identity, copycats and the envelope
+
+Three different things have been called "identity".
+
+| | What it is | Role |
+|---|---|---|
+| identity | one state, relays only, no classes | neutral: σ ; id = σ |
+| copycat | a buffer per agent | idempotent, not neutral; the identity of the Karoubi envelope |
+| scheduler (§9) | deadlines over σ's classes | restricts σ to its fair runs; acts on entries, not on A and B |
+
+For a signature B whose events are calls i:op(a) and returns i:v tagged with an agent i:
+
+```
+cc : B ⊸ B     state: for each agent i, a queue down_i of calls and a queue up_i of returns
+
+  from above   i:op(a)   always accepted, appended to down_i        neighbour's move
+  to below     i:op(a)   when it is the head of down_i; removed     own move
+  from below   i:v       always accepted, appended to up_i          neighbour's move
+  to above     i:v       when it is the head of up_i; removed       own move
+```
+
+- It has no relays. Receiving and forwarding are separate steps, which is what makes it a
+  buffer and not the identity.
+- Order is kept per agent and direction, not across agents.
+- It never refuses anything.
+
+The copycats differ only in the classes on the forwarding moves, that is, in what they owe.
+
+| Copycat | Classes on forwarding | Guarantee in a fair run |
+|---|---|---|
+| fair | one per agent and direction | every queued message is eventually forwarded |
+| shared-class | a single class | forwarding continues while something is queued, but one agent's message may wait forever |
+| stalling | none | nothing: any message may stay queued forever |
+
+`cc` without qualification is the fair copycat. It plays the role of the paper's ⟦I_E⟧. The
+shared-class copycat was called "weakly fair" in earlier versions of this plan.
+
+### The envelope
+
+- Each copycat should be idempotent up to fair-trace equivalence. A protocol with
+  cc ; σ ; cc = σ is asynchronous, and these are the morphisms of the Karoubi envelope. The
+  envelope exists with no side condition, since the category does (§6).
+- Being in the envelope means "insensitive to buffering", not "accepts everything". Let σ₀ have
+  one state, no moves, and be at rest. In cc ; σ₀ ; cc, the outer copycat accepts a call, its
+  forwarding is then owed and refused forever, and every run with a call is discarded. So
+  cc ; σ₀ ; cc has the single trace ✓, like σ₀. σ₀ is a morphism of the envelope, and it is not
+  live.
+- What the envelope does give: in cc ; σ ; cc the copycats supply condition (a) of §7. What
+  remains to check about the core σ is (b): its refusals must be temporary, ended by σ's own
+  owed moves. A sequential object passes (§11), and σ₀ fails.
+- The category of interest is the live morphisms of the envelope, with cc as identity.
+- With the stalling copycat nothing is discarded, since its forwarding is never owed. But
+  nothing is guaranteed to be delivered either.
+- cc ; σ ; cc is not a restriction of σ: it adds delays and reorderings between agents, and the
+  fairness of forwarding only. Restriction to fair traces is `Fair`, and cannot be an envelope
+  on A and B (§8).
+
+### Environments
+
+Fairness of the environment comes from outside the protocol: compose with an environment
+protocol that guarantees it. For example V ; C_fair, where V only accepts 1 and 2, and the
+client C_fair initiates them with one class each and always offers both.
+
+## 11. Atomic specifications
+
+A sequential type T gives, for each state and operation, the possible results and next states.
+It is used directly as a protocol:
+
+```
+T : 1 ⊸ B
+  idle(q) —i:op(a)→ busy(q′, i, v)     for each result T allows; neighbour's move
+  busy(q′, i, v) —i:v→ idle(q′)        own move, classed
+  busy refuses every call
+  idle offers ✓
+```
+
+`Atomic(T) = T ; cc`.
+
+- **Atomicity.** A call cannot be forwarded while T is busy, so calls reach T one at a time. The
+  copycat accepts overlapping calls from above; they wait in its queues.
+- **Progress.** Forwarding agent i's call counts as enabled while T is busy, so it is owed. T's
+  return is owed too, so idle moments keep coming. A fair run forwards the call at one of them,
+  and a run that never does is discarded. Weak fairness is enough, because the copycat is judged
+  by its own enabledness.
+- **Liveness.** T is not live, since it refuses calls. T ; cc is live: the copycat accepts
+  everything, and the rule is "return, then forward the call that has waited longest".
+- The choice of copycat sets the progress guarantee.
+- An implementation I is linearizable when I ⊑ T ; cc, for a live I.
+- Layered proofs put an atomic specification on the left, as in M ; (T ; cc) ⊑ T′ ; cc. The left
+  side is live when M is.
+
+**Calls T cannot serve yet**, such as `deq` on an empty queue. Three behaviours are possible:
+- **Refuse.** The runs in which the call waits forever are discarded, so the specification
+  forbids blocking, and T ; cc is no longer live.
+- **Park.** Accept the call and never answer, even if the operation becomes possible later.
+- **Hold.** Accept the call and keep it, with its return enabled only once the operation is
+  possible, as an owed move.
+
+Hold is the proposal (§15).
 
 ## 12. Embeddings
 
 - IOA:
   - α″ : (∂α/β)^⊥ ⊸ α°/β and β″ : α°/β ⊸ ∂β/α, where A^⊥ = (A⁺, A⁻);
-  - an output the partner consumes is an all-own mixed pair (a broadcast);
-  - inputs are Env moves, and internal actions are ε_k;
+  - an output the partner consumes is a one-sided own move on the shared interface, which
+    composition hides. This embeds IOA composition followed by hiding of the shared actions;
+  - IOA composition itself keeps a shared output visible. For that, the receiver would
+    re-export the output with a relay, in the same step. This replaces the all-own pair of an
+    earlier plan and is still to be worked out (§15);
+  - inputs are Env moves, and internal actions are ɛ[k];
   - IOA's partition becomes the protocol's class map, on outputs and internal actions; a task
-    may mix outputs on both sides and internal actions.
+    may mix outputs on both sides and internal actions;
+  - input-enabled automata never refuse, so their embeddings are live.
 
-  To prove: for input-enabled automata, fobs, with ✓ and ↺ forgotten, equals IOA's fair
-  behaviours.
+  To prove: the fair traces, with ✓ and ↺ forgotten, equal IOA's fair behaviours.
 - The live linearizability paper:
   - each layer's classes are its agents, with each own move classified by the agent performing
     it; fairness per component plays the role of the paper's well-scheduling;
@@ -288,82 +507,145 @@ Theorem (deferred): traces(Sat(Fair_p σ)) = fobs(σ).
     (`async-ccal/POPL2027/Linearizability-Progress-alt/new-core.tex`), ÷ completes a call that
     never returns in a well-scheduled trace, its position does not matter for refinement, and
     composition is Funcdiv(Forgetdiv Σ ; Forgetdiv Τ): compose without ÷, then add ÷ to every
-    call left pending. fobs already shows which calls are never answered, so the embedding maps
-    fobs σ to the paper's traces with Funcdiv. It should commute with composition, since the
+    call left pending. Fair traces already show which calls are never answered, so the embedding
+    maps them to the paper's traces with Funcdiv. It should commute with composition, since the
     paper's composition is itself composition without ÷ followed by Funcdiv;
-  - the scheduler counter corresponds to fairness of runs in fobs, and to Fair_p in the deferred
-    track;
+  - the paper's scheduler counters correspond to the deadlines of `Fair`;
   - ⟦I_E⟧ becomes the fair copycat, so the paper's category sits in the Karoubi envelope.
 
   This covers the fair-scheduling fragment.
 
-## 13. Kept in reserve
+## 13. Shapes at a glance
 
-- Per-class divergence markers (worked out 2026-11-25 to 2026-11-30, then dropped). The goal was
-  to observe divergence of one class or agent while the rest of the system continues. Making it
-  compositional needed agents named by the signatures and shared across interfaces (per-protocol
-  classes become observable after hiding), hiding as binding of the agents local to the hidden
-  interface, only injective renamings of agents, markers as a set at the end of each trace
-  (pinning a marker where an agent's silent activity starts is not compositional), and visible
-  composite steps carrying the agents of their hidden parts. It was dropped because the paper's
-  ÷ only marks calls left pending, which fobs already shows (§12). What is lost: telling apart,
-  for one agent while others continue, spinning forever from being stuck. Revisit if that
-  distinction is ever needed.
-- Nested fixpoints in the trace map (Urabe–Shimizu–Hasuo style): fair traces as a greatest
-  fixpoint over a least one, on `S × index → set (Tr _)`, where the index holds the obligations
-  still open in the current round. It needs no counters and no runs, hence no choice, but
-  requires finitely many active classes per state, and silent steps must be handled inside the
-  fixpoint (a silent step may never re-enter the outer fixpoint). Considered on 2026-11-27 as an
-  alternative to fobs on runs.
-- ⊛: add it later as a global two-sided event that releases only classes of the protocol that
-  emits it.
+| Stage | Coalgebra |
+|---|---|
+| protocol | S → Pd(F_{L,K} S), with a class on each step and `en` on states |
+| composite | the same shape over S × T, with classes K_σ + K_τ |
+| `Fair` | S × D → Pd(F_L(S × D)), with D the deadlines and no classes |
+| saturated (`louden`) | S × D → Pd(G_L(S × D)) |
+| traces | a set of Tr_L |
 
-## 14. Coq roadmap
+- F_{L,K} S = (⇑(L + K + 1) ⊗ ⇑S) ⊕ Σ, where L + K + 1 are the visible labels, the tagged silent
+  steps and the untagged silent step.
+- G_L S = (⇑L ⊗ ⇑S) ⊕ Σ
+- Σ = {↺, ✓}
 
-The implementation plan is in [fairness-roadmap.md](fairness-roadmap.md), organized as a single
-pass in which each existing file is visited once. In short:
+## 14. Proof obligations
 
-1. Existing files in dependency order, adding silent kinds (`Exc (option K)`, with `Sil` as the
-   no-kinds instance) and ✓ in the same visit: SilEvents, LCoalg (likely unchanged), SilLTS,
-   VisLTS (saturation forgets kinds), Traces.
-2. New files: runs and temporal operators; fobs (observations validated against
-   `traces (louden α)`, classes, fairness and ✓).
-3. Remaining existing files: Refinement (adds refinement as inclusion of fobs), Simulation,
-   TraceExamples. The whole development builds again here.
-4. New file: the fair simulation, sound for refinement.
-5. Signatures and protocols: [Sig.v](Sig.v) events as Prod.omap [A] [B], ownership and label
-   disciplines; then new files for label composition, protocols and composition, examples and
-   embeddings.
-6. Deferred track: Fair_p and the theorem traces(Sat(Fair_p σ)) = fobs(σ); agreement of
-   ordinary refinement and simulation on Fair_p _ with the main line.
+1. Composition lemma: the fair runs of σ ; τ are the pairs of fair runs that agree on B (§5),
+   for arbitrary protocols. Refinement preserved by composition follows.
+2. Realization theorem: `traces (louden (Fair σ))` equals the fair traces of σ (§9).
+3. Laws: composition never produces a mixed pair; the identity is neutral and composition is
+   associative, up to renaming classes.
+4. Live protocols (§7): a protocol that never refuses is live; the identity and the copycats
+   are live; live protocols are closed under composition.
+5. A live protocol is free of magic: every finite run extends to a fair one.
+6. Each copycat is idempotent.
+7. Atomic specifications: T ; cc is live and has the atomic traces, with the progress the
+   copycat gives.
+8. IOA agreement; the embedding of the paper, through Funcdiv, commutes with composition.
+9. From the drafts: ω1-continuity of saturation, and the Hasuo–Jacobs–Sokolova side conditions
+   under ω1.
 
-## 15. Proof obligations
+Optional: a protocol that refuses a move has the same fair traces in every context as one that
+accepts it and can never be at rest afterwards (§3).
 
-- With no classes, fobs agrees with traces(Sat σ).
-- The fair simulation is sound for refinement.
-- The fobs of a composite is the composite of the fobs.
-- Refinement is a preorder and is preserved by composition.
-- The fair copycat is idempotent, and the identity is neutral.
-- IOA agreement; the embedding of the paper, through Funcdiv, commutes with composition.
-- From the drafts: ω1-continuity of saturation, and the Hasuo–Jacobs–Sokolova side conditions
-  under ω1.
-- Deferred track: Fair_p captures exactly the weakly fair runs; traces(Sat(Fair_p σ)) =
-  fobs(σ); ordinary refinement and simulation on Fair_p _ agree with the main line.
+## 15. Open decisions
 
-## 16. Open decisions
+- The exact form of condition (b) of §7. Candidates: a strategy for σ's own moves; or a
+  restriction of σ's own moves together with a progress measure that inputs cannot increase.
+  Either is harder to state in Rocq than "accepts everything".
+- One class per step, or a set. This plan assumes at most one, which matches IOA and fits the
+  tag ɛ[k]. An earlier plan allowed a set on visible moves.
+- How a composite step records the class it serves when it is visible, and how `en` is supplied
+  (§4). The roadmap proposes an encoding.
+- How an explicit ↺ transition of one component composes.
+- Infinitely many classes enabled at once. "Serve the class that has waited longest" (§7) needs
+  the classes to be countable.
+- The behaviour of T on a call it cannot serve yet (§11). Hold is the proposal.
+- A simulation rule for ⊑ on classed protocols, in which deadlines are not chosen by hand
+  (candidate: a simulation with a map between classes).
+- How composition is defined on [A & B], which in Rocq is the flattened product signature
+  `[A && B]`: by the drafts' Approach I or II, or by embedding into the full product
+  [A]×[B] + [A] + [B] and showing that no mixed pair results (roadmap). The table itself is the
+  drafts': ((a,b),(b,c)) ↦ (a,c), ((a,b), b) ↦ a, (b, (b,c)) ↦ c, (b,b) ↦ ε.
+- The IOA embedding of a shared output that stays visible after composition (§12).
 
-- Write out the label composition table for pairs: restate the drafts' rules
-  (((a,b),(b,c)) ↦ (a,c), ((a,b), b) ↦ a, (b, (b,c)) ↦ c, (b,b) ↦ ε, plus idling) for mixed
-  pairs, and specify which classes each composite step discharges.
-- Offer IOA-style refinement as an extra on the receptive class?
-- How fobs judges a composite's runs with each component's own enabledness:
-  - fobs of a composite is defined by projecting runs onto the components. Composite labels then
-    carry no classes;
-  - or fobs takes the activeness of states as a parameter, and composition adds the
-    components'. A composite step must then record the classes it discharges, including a
-    visible step whose hidden part discharges a class (S ; chan shows R's recv and hides S's
-    send). `Exc` labels cannot attach a kind to a visible step, so this needs either labels that
-    can, or composites that split such a step into the visible step followed by a silent step
-    carrying the class.
-- The exact definition of the fair simulation, in particular how it keeps the simulating run
-  fair (candidate: delayed simulation).
+## 16. Alternatives considered
+
+Set aside, with the reason:
+
+- **Requiring every protocol to accept everything, with dead states in atomic cores.** The
+  version of 2026-12-10. It has the same power as the present one, since refusing a move and
+  accepting it into a dead state give the same fair traces. It needed a well-formedness
+  condition on every protocol, dead states, a reserved class and a construction ⟨T⟩, and the
+  property that matters still had to be stated for ⟨T⟩ ; cc. Vacuous refinements were excluded
+  by the model; now they are excluded by the hypothesis that the implementation is live.
+- **Getting acceptance from the Karoubi envelope alone.** Being fixed by the copycat does not
+  make a protocol live (§10): the copycat's owed forwarding into a core that refuses forever is
+  discarded.
+- **A copycat that forwards only when the receiver accepts.** It would turn a refusal into
+  "accepted and left pending". It needs enabledness judged jointly, which is not this category's
+  composition, and it needs strong fairness, or a receiver that is ready only now and then
+  starves a sender.
+- **Keeping a blocked run instead of discarding it** (fairness judged in the composite, joint
+  enabledness). With plain traces, refinement is then no longer preserved by composition.
+  Example: σ owes b, then owes x; τ₁ accepts b and τ₂ refuses it, so τ₂ ⊑ τ₁; but σ ; τ₂ has the
+  trace ✓, which is not a trace of σ ; τ₁. Keeping such runs needs traces that record what is
+  accepted.
+- **Fairness judged on runs (fobs) with a fair simulation.** The main line until 2026-11-30.
+  Paths as data put a choice principle on the main line, and magic composites were not
+  addressed.
+- **A non-blocking condition on composites.** It keeps composites from getting stuck but
+  over-claims liveness: a lock that refuses `acq` while the holder never releases has that run
+  excluded.
+- **Nested fixpoints in the trace map** (Urabe–Shimizu–Hasuo style). Fair traces as a greatest
+  fixpoint over a least one, indexed by the obligations still open. It needs no counters, but
+  requires finitely many enabled classes per state, or a countable K with a round-robin
+  schedule.
+- **Budgets as the foundation** (Fair_p as the definition of fairness). It fixes ℕ as the shape
+  of fairness. Budgets are now the deadlines of one realization (§9).
+- **Fair unfoldings as the definition** (fair traces as the union of plain traces over all
+  coalgebras over σ satisfying `inev`). Coalgebraic and free of numbers; kept as the statement
+  of soundness for realizations (§9).
+- **Marked labels with a fairness identity as the foundation.** Enabledness becomes part of the
+  events, the identity is composed in step, not on A and B, and marks must be kept until all
+  composition is done. The scheduler of §9 is that identity, applied once at the end.
+- **A plain model with fair composition operators as the foundation.** Fair objects with plain
+  traces must refuse inputs (§8); the shape of the operator's memory would be the definition;
+  the laws hold only for protocols whose own work cannot be postponed forever.
+- **A plain model with explicit idle steps, fairness left to the user.** It works only with
+  step-by-step composition, and the refinement that is preserved by composition counts steps.
+- **Skip events or a scheduling port.** Not wanted.
+- **Pairs of specifications ⟨ν, ω⟩, or sets of traces as the model.** The model is coalgebras.
+- **`Atomic(T)` as a primitive construction.** It must be T composed with the copycat (§11).
+- **One task per base protocol.** IOA automata have several tasks over shared state.
+- **A global class set, or classes in the signatures.** Classes belong to the protocol (§2).
+- **Mixed pairs.** A join is a refusal in disguise, and adds a step with two initiators.
+  All-own pairs were sound, and were removed with them on 2026-12-11 (§1).
+- **Per-class divergence markers** (worked out 2026-11-25 to 2026-11-30). The goal was to
+  observe divergence of one class or agent while the rest of the system continues. Making it
+  compositional needed agents named by the signatures and shared across interfaces, hiding as
+  binding, only injective renamings, markers as a set at the end of each trace, and visible
+  composite steps carrying the agents of their hidden parts. Dropped because the paper's ÷ only
+  marks calls left pending, which fair traces already show. What is lost: telling apart, for one
+  agent while others continue, spinning forever from being stuck.
+
+Kept for later:
+
+- **⊛**, for lock-freedom and wait-freedom. Two versions were discussed: giving up whenever a
+  class waits (preserved by composition, but refinement becomes stricter), and giving up only
+  when blocked for good (needs ⊛ to be a synchronized event recording the refusal; not worked
+  out). It is not needed for fairness.
+
+## 17. Rocq roadmap
+
+The implementation plan is in [fairness-roadmap.md](fairness-roadmap.md). In short:
+
+1. Existing files, in dependency order, with silent kinds and ✓: Exception, SilLTS and VisLTS
+   are done; Traces, Refinement, Simulation and TraceExamples remain.
+2. New files at the level of a single label set: sequences and observations; classed systems,
+   the fairness predicate and refinement; the scheduler, `Fair` and the realization theorem.
+3. Signatures and protocols: [Sig.v](Sig.v), label composition, protocols, composition and its
+   laws, the composition lemma, live protocols.
+4. Copycats, atomic specifications, examples and embeddings.

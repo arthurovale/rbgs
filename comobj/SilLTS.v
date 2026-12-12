@@ -34,7 +34,7 @@ these are special in that the only possible transition out of [↺_S] will
 be the divergent transition [↺]
 *)
 Definition Tsil (X : Type * Type) (S : Type) {Spp : PPoset S} : Type :=
-  lift ((Exc (option (fst X)) (snd X) * S) + unit) ((eq * pref) + eq)%rel.
+  lift (unit + (Exc (option (fst X)) (snd X) * S)) (eq + (eq * pref))%rel.
 
 #[global] Typeclasses Opaque Tsil.
 
@@ -46,9 +46,9 @@ Notation "'ɛ[' ∅ ]" := (ex None).
 Notation "'ɛ[' k ]" := (ex (Some k)) : tsil_scope.
 Notation "' x" := (ev x) (at level 9, x at next level) : tsil_scope.
 Notation "↺" := lift_bot : tsil_scope.
-Notation "- a -> t" := (lift_el (inl (a, t)))
+Notation "- a -> t" := (lift_el (inr (a, t)))
   (at level 35, a at level 35, t at level 35) : tsil_scope.
-Notation "✓" := (lift_el (inr tt)) : tsil_scope.
+Notation "✓" := (lift_el (inl tt)) : tsil_scope.
 
 Open Scope tsil_scope.
 
@@ -88,10 +88,10 @@ Section TSIL_MAP.
     Monotonic (Tsil_map l h) (pref ++> pref).
   Proof.
     intros t u Htu. destruct Htu as [u | x y Hxy]; cbn; [constructor |].
-    destruct Hxy as [[a s] [a' s'] [Ha Hs] | [] [] _]; cbn in *.
+    destruct Hxy as [[] [] _ | [a s] [a' s'] [Ha Hs]]; cbn in *.
+    - constructor. constructor. reflexivity.
     - subst a'. constructor. constructor.
       split; [reflexivity | exact (pc_mon (f := h) s s' Hs)].
-    - constructor. constructor. reflexivity.
   Qed.
 
   Lemma Tsil_map_strict l h : Strict (RA := pref) (RB := pref) (Tsil_map l h).
@@ -114,7 +114,7 @@ Module TsilF <: Bifunctor ExcBase PPoset PPoset.
   Proposition fmap_id E S :
     fmap (ExcBase.id E) (PPoset.id S) = PPoset.id (omap E S).
   Proof. 
-    apply PPoset.meq. intros [| [[[e | [e | ]] s] | []]]; simpl; reflexivity. 
+    apply PPoset.meq. intros [| [[] | [[e | [e | ]] s]]]; simpl; reflexivity. 
   Qed.
 
   Proposition fmap_compose {E1 S1 E2 S2 E3 S3}
@@ -123,7 +123,7 @@ Module TsilF <: Bifunctor ExcBase PPoset PPoset.
     fmap (ExcBase.compose l' l) (PPoset.compose h' h) =
       PPoset.compose (fmap l' h') (fmap l h).
   Proof.
-    apply PPoset.meq. intros [| [[[e | [e | ]] s] | []]]; reflexivity.
+    apply PPoset.meq. intros [| [[] | [[e | [e | ]] s]]]; reflexivity.
   Qed.
 
   Include BifunctorTheory ExcBase PPoset PPoset.
