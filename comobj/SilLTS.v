@@ -173,9 +173,33 @@ Proof.
   eapply sil_star_cons. apply Hstep. apply IH. apply H23.
 Qed.
 
+Local Instance sil_star_preorder {X S} {Spp : PPoset S} (α : S -> convex_set (Tsil X S)) :
+  PreOrder (sil_star α).
+Proof.
+  split.
+  - intros s. constructor.
+  - intros s1 s2 s3. apply sil_star_trans.
+Qed.
+Global Hint Extern 1 (PreOrder (sil_star _)) => simple eapply @sil_star_preorder : typeclass_instances.
+
+Lemma sil_star_step {X S} {Spp : PPoset S} {α : S -> convex_set (Tsil X S)} {s t} :
+  α ⊢ s -ɛ-> t -> α ⊢ s -ɛ*-> t.
+Proof.
+  intros [k H]. exact (sil_star_cons α s t t k H (sil_star_nil α t)).
+Qed.
+
 Definition sil_plus {X} {Sα : Type} {Sα_po : PPoset Sα}
   (α : Sα -> convex_set (Tsil X Sα)) : Sα -> Sα -> Prop := 
   fun s s' => exists k, exists s_mid, α ⊢ s -ex k-> s_mid /\ α ⊢ s_mid -ɛ*-> s'.
+
+Local Instance sil_plus_trans {X S} {Spp : PPoset S} (α : S -> convex_set (Tsil X S)) :
+  Transitive (sil_plus α).
+Proof.
+  intros s1 s2 s3 [k [m [H Hm]]] [k' [m' [H' Hm']]].
+  exists k, m. split; [exact H |].
+  transitivity s2; [exact Hm | exact (sil_star_cons α s2 m' s3 k' H' Hm')].
+Qed.
+Global Hint Extern 1 (Transitive (sil_plus _)) => simple eapply @sil_plus_trans : typeclass_instances.
 
 Notation "α ⊢ s -ɛ+-> t" := (sil_plus α s t) (at level 70, s at level 35, t at level 35).
 

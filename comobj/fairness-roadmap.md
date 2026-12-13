@@ -1,19 +1,22 @@
 # Fairness: Rocq roadmap
 
-Status (2026-12-10): rewritten for the two-layer design of
-[fairness-plan.md](fairness-plan.md) (decision 5). Steps 1, 3, 4 and 5 are done and compiled:
-[Exception.v](Exception.v), [SilLTS.v](SilLTS.v) and [VisLTS.v](VisLTS.v) have silent kinds and
-✓, and [LCoalg.v](LCoalg.v) needed no change. Step 6 ([Traces.v](Traces.v)) is next: `Tr` has no
-✓ yet, and Traces, Refinement, Simulation and TraceExamples have not been updated since
-2026-10-28, so they are expected not to build against the new VisLTS (not checked by running the
-build). Step 2 was skipped.
+Status (2026-12-13): steps 1 and 3 to 8 are done. [Exception.v](Exception.v),
+[SilLTS.v](SilLTS.v), [VisLTS.v](VisLTS.v), [Traces.v](Traces.v) and
+[Refinement.v](Refinement.v) have silent kinds and ✓ and are compiled, and
+[LCoalg.v](LCoalg.v) needed no change. [Simulation.v](Simulation.v) is finished, with a ✓ clause
+in the game and soundness for traces with ✓; a copy of it compiles against the current files,
+but `Simulation.vo` itself had not been rebuilt when this was written. Step 9
+([TraceExamples.v](TraceExamples.v)) is next: it has not been updated since 2026-10-28, so it is
+expected not to build against the new files (not checked by running the build). Step 2 was
+skipped.
 
 History: written 2026-11-26; reorganized 2026-11-27 for a single pass, with decisions 1 to 3;
 2026-11-28, fobs as the grounding notion; 2026-11-30, decision 4 (per-class divergence dropped);
 2026-12-10, decision 5, which removes the path type, fobs on runs and the fair simulation from
 the main line, and moves `Fair` from a deferred track onto it; 2026-12-11, decision 6 (no mixed
 pairs, so [Sig.v](Sig.v) goes back to its earlier label set) and decision 7 (no protocol is
-required to accept anything; being live is a property, with its own step 17).
+required to accept anything; being live is a property, with its own step 17); 2026-12-13,
+decision 8 (`refines` relates systems with different kind types).
 
 This file is the companion to the plan, which describes the design; this file says in which
 order to build it.
@@ -27,8 +30,8 @@ order to build it.
   `Tsil`, `Tvis` and `Tr`, with no temporary trace type.
 - The build is broken from step 5 until step 9, while the existing files downstream of
   [VisLTS.v](VisLTS.v) are updated in order. During that stretch, compile file by file, e.g.
-  `perl -e 'alarm 590; exec @ARGV' make comobj/Traces.vo`. After step 9 the whole existing
-  development builds again.
+  `perl -e 'alarm 590; exec @ARGV' make comobj/TraceExamples.vo`. After step 9 the whole
+  existing development builds again.
 
 ## Principles
 
@@ -58,6 +61,11 @@ order to build it.
   import; the final order is listed at the end.
 - Fixpoints are opaque: state an unfolding lemma (like `diverges_unfold`) and a
   coinduction/induction principle for every `gfp`/`lfp`, and work through those.
+- To unfold a hypothesis `H : sim_ α β true s t`, write `apply (proj1 sim_unfold) in H` or
+  `rewrite sim_unfold in H`. `apply sim_unfold in H` uses the lemma right to left and fails with
+  "Cannot infer the implicit parameter β": the hypothesis is a `gfp` of the coinduction library,
+  which unfolds to a `forall` over the chain, and `apply … in` matches its conclusion. Folding
+  with `apply sim_unfold in H` is fine.
 - Follow the typeclass discipline for every new or changed carrier (`Tr` with ✓, deadline
   states): carrier Externs for DCPO-like classes, bot-lemmas in both forms, run the probes in
   `structures/TypeclassProbes.v`.
@@ -102,11 +110,12 @@ order to build it.
      silent step directly in `vstep`. Classes are relabelled along total maps where needed, for
      instance in the unit and associativity laws of composition.
 3. Completion (✓) is a case of the shapes, not a label.
-   - `Tsil` and `Tvis` have a ✓ summand (done), and `Tr` gets a ✓ constructor (step 6), with no
-     temporary trace type. This is the drafts' Σ = {⊥, ✓}.
+   - `Tsil` and `Tvis` have a ✓ summand, and `Tr` has a ✓ constructor, with no temporary trace
+     type (all done). This is the drafts' Σ = {⊥, ✓}.
    - The cases are ordered ↺, ✓, then the steps (2026-12-11): `Tsil` and `Tvis` are
      `lift (unit + step)`, so ✓ is `lift_el (inl tt)` and a case analysis gives the two cases with
-     no successor state first. `Tr` should list its constructors in the same order.
+     no successor state first. `Tr` lists its constructors in the same order: `Tr_div`,
+     `Tr_done`, `Tr_step`.
    - ✓ is the third way a run can end, besides `↺` and going on forever. Finite fair runs that
      stop at rest need it: without it they would read as divergence (`t ⋅ ↺`) or vanish, since a
      state with no transitions has no traces.
@@ -156,6 +165,13 @@ order to build it.
    - `Atomic(T) = T ; cc`, where T refuses calls while it is busy.
    - The version of 2026-12-10 required every protocol to accept everything and used dead
      states in atomic cores. The two have the same power (plan §16).
+8. `refines` relates systems with different kind types (2026-12-13; formerly open decision 5).
+   - `refines α β` is stated for `α : SilLTS (Kα, E) Sα` and `β : SilLTS (Kβ, E) Sβ`: the same
+     events, any two kind types. `louden` forgets kinds, so both sides become visible systems
+     over E and their traces are compared directly.
+   - Reflexivity and transitivity are proved at that generality.
+   - Consequence: `Fair σ` and `Fair σ′`, which come from protocols with unrelated class sets,
+     are compared by `refines` as they are. `Fair` does not have to erase kinds.
 
 ### Still open
 
@@ -182,10 +198,7 @@ order to build it.
    visible step is not determined by its label. Settle it before step 11.
 4. One class per step, or a set (plan §15). The roadmap assumes at most one. Settle it before
    step 11.
-5. `refines` between systems with different kind types. `Fair σ` and `Fair σ′` come from
-   protocols with unrelated class sets. Either `refines` is stated for `SilLTS (K, E)` and
-   `SilLTS (K′, E)`, which `louden` allows since it forgets kinds, or `Fair` produces systems
-   with no kinds. Settle it at step 7.
+5. Settled on 2026-12-13: see decision 8. The numbers of the other open decisions are kept.
 6. How an explicit ↺ transition of one component composes (plan §15). Settle it before step 15.
 7. Whether class sets are required to be countable (plan §15). Only step 17 needs it.
 8. How composition is defined on `[A && B]` (plan §15). The drafts give two routes in
@@ -230,6 +243,8 @@ order to build it.
   ✓ summand; `Tsil_map` and `TsilF` over `ExcBase`; the notations ɛ[∅], ɛ[k], `'x`, ✓ and ↺;
   `sil_star`, `sil_plus` and `diverges`, which count every silent step whatever its kind;
   `sil_loop`.
+- Added on 2026-12-13, while doing step 8: `sil_star_preorder`, so `reflexivity` and
+  `transitivity` work on silent paths; `sil_star_step`; `sil_plus_trans`.
 
 ### Step 5: [VisLTS.v](VisLTS.v) (done)
 
@@ -240,27 +255,35 @@ order to build it.
 - `louden` is a least fixpoint by transfinite iteration, so infinite silent branching is
   handled. Step 12 relies on this.
 
-### Step 6: [Traces.v](Traces.v) (next)
+### Step 6: [Traces.v](Traces.v) (done)
 
-- `Tr` with a ✓ constructor; bisimulation, `Tr_lce`, `Tr_dsup`, fold/unfold, `Tr_ana`.
-- `set_Tvis`, `Φ_traces`, `traces_at`, `traces` with ✓; `traces_at_mem` and `traces_at_coind`
-  with the ✓ case.
-- Compiles when: Traces builds.
+- Written and compiled: `Tr` with the constructors `Tr_div`, `Tr_done`, `Tr_step`;
+  bisimulation; `Tr_lce`, in which ✓ is related only to itself, so a trace ending in ✓ is
+  maximal and prefixing comes from ↺ alone; `Tr_hd`, `Tr_tl`, `Tr_dsup` and the DCPO structure;
+  `Tr_unfold` and `Tr_fold` with their pre-continuity; `Tr_ana` and its uniqueness.
+- `λ_Tvis_set`, `set_Tvis`, `Φ_traces`, `traces_at` and `traces` with ✓; `traces_at_mem` and
+  `traces_at_coind` have the ✓ case.
 
-### Step 7: [Refinement.v](Refinement.v)
+### Step 7: [Refinement.v](Refinement.v) (done)
 
-- The existing `refines` (inclusion of `traces (louden α)`), updated for kinds and ✓, and for
-  open decision 5.
-- Compiles when: Refinement builds.
+- Written and compiled: `refines` as inclusion of `traces (louden α)` in `traces (louden β)`,
+  for systems over the same events and any two kind types (decision 8), with `refines_refl` and
+  `refines_trans`.
 
-### Step 8: [Simulation.v](Simulation.v)
+### Step 8: [Simulation.v](Simulation.v) (done)
 
-- Silent steps of any kind count as silent; a ✓ transition must be matched by a ✓ transition,
-  possibly after silent steps.
-- Soundness restated for traces with ✓.
-- Compiles when: Simulation builds.
+- Written: the game `simF_` and the simulation `sim_`, `sim`, between systems over the same
+  events and any two kind types, as for `refines`. Silent steps of any kind count as silent.
+- The ✓ clause: when α offers ✓ at `sα`, β must reach a state offering ✓ by silent steps,
+  `exists sβ', β ⊢ sβ -ɛ*-> sβ' /\ β ⊢ sβ' -✓->`. This is the same latitude the visible clause
+  gives β. Nothing is required afterwards, since nothing follows ✓. Requiring ✓ at `sβ` itself
+  would also be sound, but rejects a β that has silent steps left before it comes to rest.
+- `sim_sil_star`, `sim_div_divpres`, `sim_divpres`, `soundness_at`, and `soundness`: a
+  simulation gives `refines`. The ✓ case of `soundness_at` follows α's silent path with
+  `sim_sil_star` and uses the ✓ clause at the pair reached.
+- Still to do: rebuild `Simulation.vo`, which dates from 2026-10-28.
 
-### Step 9: [TraceExamples.v](TraceExamples.v)
+### Step 9: [TraceExamples.v](TraceExamples.v) (next)
 
 - Re-prove the examples with ✓ in the shapes. Their systems have no ✓ transitions, so their
   trace sets should not change.
@@ -404,8 +427,8 @@ atomic specifications, examples and embeddings.
 
 ## Risks
 
-- Steps 6 to 9 touch every remaining file that uses `Tvis` or `Tr`, and the build stays broken
-  until step 9.
+- Step 9 touches the last existing file that uses `Tvis` or `Tr`, TraceExamples, and the build
+  stays broken until it is done.
 - The bridge lemma (step 10) relates a transfinite least fixpoint (`louden`) to sequences, and
   may be the hardest proof before step 12. It can stay admitted without blocking steps 11
   and 12.

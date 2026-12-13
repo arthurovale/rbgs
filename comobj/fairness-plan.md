@@ -642,8 +642,8 @@ Kept for later:
 
 The implementation plan is in [fairness-roadmap.md](fairness-roadmap.md). In short:
 
-1. Existing files, in dependency order, with silent kinds and ✓: Exception, SilLTS and VisLTS
-   are done; Traces, Refinement, Simulation and TraceExamples remain.
+1. Existing files, in dependency order, with silent kinds and ✓: Exception, SilLTS, VisLTS,
+   Traces, Refinement and Simulation are done; TraceExamples remains.
 2. New files at the level of a single label set: sequences and observations; classed systems,
    the fairness predicate and refinement; the scheduler, `Fair` and the realization theorem.
 3. Signatures and protocols: [Sig.v](Sig.v), label composition, protocols, composition and its

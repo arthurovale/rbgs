@@ -13,8 +13,8 @@ Require Import comobj.Refinement.
 Local Open Scope em_scope.
 
 Section SIMF.
-  Context {E : Type} {Sα Sβ : Type} {Sα_po : PPoset Sα} {Sβ_po : PPoset Sβ}
-    (α : Sα -> convex_set (Tsil E Sα)) (β : Sβ -> convex_set (Tsil E Sβ)).
+  Context {E : Type} {Kα Sα Kβ Sβ : Type} {Sα_po : PPoset Sα} {Sβ_po : PPoset Sβ}
+    (α : Sα -> convex_set (Tsil (Kα,E) Sα)) (β : Sβ -> convex_set (Tsil (Kβ,E) Sβ)).
 
   Section NoElim.
     #[local] Unset Elimination Schemes.
@@ -64,7 +64,10 @@ Section SIMF.
           \/ 
           (R← sα' sβ /\ R→ sα' sβ)))
         /\
-        (α ⊢ sα -↺-> -> (R← sα sβ /\ R→ sα sβ))) -> simF_ R true sα sβ
+        (α ⊢ sα -↺-> -> (R← sα sβ /\ R→ sα sβ))
+        /\
+        (α ⊢ sα -✓-> -> exists sβ', β ⊢ sβ -ɛ*-> sβ' /\ β ⊢ sβ' -✓->))
+          -> simF_ R true sα sβ
   | simF_divpres sα sβ : divpresF R→ sα sβ -> simF_ R false sα sβ
   .
 
@@ -72,8 +75,8 @@ Section SIMF.
     {| body := simF_ |}.
   Next Obligation.
     intros R R' HR b sα sβ Hsim.
-    destruct Hsim as [sα sβ [Hvis [Hsil Hdiv]] | sα sβ Hdp]; constructor.
-    - split; [| split].
+    destruct Hsim as [sα sβ [Hvis [Hsil [Hdiv Hdone]]] | sα sβ Hdp]; constructor.
+    - split; [| split; [| split]].
       + intros e sα' Hstep. destruct (Hvis e sα' Hstep) as [sβ' [H1 H2]].
         exists sβ'. split.
         * assumption.
@@ -83,21 +86,22 @@ Section SIMF.
         * right. split; [apply HR←; exact H1 | apply HR→; exact H2].
       + intros Hd. destruct (Hdiv Hd) as [H1 H2].
         split; [apply HR←; exact H1 | apply HR→; exact H2].
+      + exact Hdone.
     - exact (Hbody divpresF R→ R'→ HR→ sα sβ Hdp).
   Qed.
 End SIMF.
 
 Section SIM.
-  Context {E : Type} {Sα Sβ : Type} {Sα_po : PPoset Sα} {Sβ_po : PPoset Sβ}.
+  Context {E : Type} {Kα Sα Kβ Sβ : Type} {Sα_po : PPoset Sα} {Sβ_po : PPoset Sβ}.
 
   Definition sim_ 
-    (α : Sα -> convex_set (Tsil E Sα)) 
-    (β : Sβ -> convex_set (Tsil E Sβ)) : bool -> rel Sα Sβ := gfp (simF α β).
+    (α : Sα -> convex_set (Tsil (Kα,E) Sα)) 
+    (β : Sβ -> convex_set (Tsil (Kβ,E) Sβ)) : bool -> rel Sα Sβ := gfp (simF α β).
 
-  Definition sim (α : SilLTS E Sα) (β : SilLTS E Sβ) : Prop :=
+  Definition sim (α : SilLTS (Kα,E) Sα) (β : SilLTS (Kβ,E) Sβ) : Prop :=
     forall sα, sα ∈ init α -> exists sβ, sβ ∈ init β /\ sim_ α β true sα sβ.
 
-  Lemma sim_unfold {α : SilLTS E Sα} {β : SilLTS E Sβ} {sα sβ}: 
+  Lemma sim_unfold {α : SilLTS (Kα,E) Sα} {β : SilLTS (Kβ,E) Sβ} {sα sβ}: 
     sim_ α β true sα sβ <-> simF α β (sim_ α β) true sα sβ.
   Proof.
     split.
@@ -106,7 +110,7 @@ Section SIM.
     - intros HsimF. unfold sim_. apply (gfp_fp (simF α β)). assumption.
   Qed.
 
-  Lemma sim_div_unfold {α : SilLTS E Sα} {β : SilLTS E Sβ} {sα sβ}: 
+  Lemma sim_div_unfold {α : SilLTS (Kα,E) Sα} {β : SilLTS (Kβ,E) Sβ} {sα sβ}: 
     sim_ α β false sα sβ <-> divpresInd α β (sim_ α β false) sα sβ.
   Proof.
     split.
@@ -121,66 +125,71 @@ Local Open Scope set_scope.
 
 Section SOUNDNESS.
   Context {E : Type}
-    {Sα : Type} `{Sα_dcpo: DCPO Sα} `{!Finitary (R := lce (P := Sα))}
-    {Sβ : Type} `{Sβ_dcpo: DCPO Sβ} `{!Finitary (R := lce (P := Sβ))}. 
+    {Kα Sα : Type} `{Sα_dcpo: DCPO Sα} `{!Finitary (R := lce (P := Sα))}
+    {Kβ Sβ : Type} `{Sβ_dcpo: DCPO Sβ} `{!Finitary (R := lce (P := Sβ))}. 
 
-  Lemma sim_sil_star {α : SilLTS E Sα} {β : SilLTS E Sβ} {sα sα'} sβ :
+  Lemma sim_sil_star {α : SilLTS (Kα,E) Sα} {β : SilLTS (Kβ,E) Sβ} {sα sα' sβ} :
     α ⊢ sα -ɛ*-> sα' -> sim_ α β true sα sβ ->
     exists sβ', β ⊢ sβ -ɛ*-> sβ' /\ sim_ α β true sα' sβ'.
   Proof.
     intros Hstar. revert sβ.
-    induction Hstar as [sα | sα sα1 sα' Hstep _ IH]; intros sβ Hsim.
+    induction Hstar as [sα | sα sα1 sα' kα Hstep ? IH]; intros sβ Hsim.
     - exists sβ. split; [constructor | exact Hsim].
     - apply (proj1 sim_unfold) in Hsim. inversion Hsim as [? ? [_ [Hsil _]] |]; subst.
-      destruct (Hsil sα1 Hstep) as [[sβ1 [[sβm [Hβ Hβstar]] HR]] | [HR _]].
+      assert (Hstep': α ⊢ sα -ɛ-> sα1) by (exists kα; assumption).
+      destruct (Hsil sα1 Hstep') as [[sβ1 [[kβ [sβm [Hβ Hβstar]]] HR]] | [HR _]].
       + destruct (IH sβ1 HR) as [sβ' [Hstar' Hsim']].
         exists sβ'. split; [| exact Hsim'].
-        eapply sil_star_cons. apply Hβ. eapply sil_star_trans.
+        eapply sil_star_cons. apply Hβ. etransitivity.
         eapply Hβstar. assumption.
       + apply IH. assumption.
   Qed.
 
-  Lemma sim_div_divpres {α : SilLTS E Sα} {β : SilLTS E Sβ} :
+  Lemma sim_div_divpres {α : SilLTS (Kα,E) Sα} {β : SilLTS (Kβ,E) Sβ} :
     forall sα sβ, sim_ α β false sα sβ -> diverges α sα -> diverges β sβ.
   Proof. 
     change (forall sα sβ, sim_ α β false sα sβ -> diverges α sα -> gfp (divergesF β) sβ).
     coinduction R CH.
     intros sα sβ Hsim Hd. apply sim_div_unfold in Hsim.
     revert Hd. induction Hsim as [sα sβ Hstep Hdiv]. intros Hd.
-    pose proof Hd as Hd0. apply diverges_unfold in Hd. destruct Hd as [Hd | [sα' [Hα Hd]]].
+    pose proof Hd as Hd0. apply diverges_unfold in Hd. destruct Hd as [Hd | [kα [sα' [Hα Hd]]]].
     - destruct (Hdiv Hd) as [[sβ' [Hβ HR]] | Hβ].
-      + right. exists sβ'. split. exact Hβ. eapply CH. apply HR. apply Hd0.
+      + right. destruct Hβ as [kβ Hβ]. exists kβ. exists sβ'. split. 
+        exact Hβ. eapply CH. apply HR. apply Hd0.
       + left. exact Hβ.
-    - destruct (Hstep sα' Hα) as [[sβ' [Hβ HR]] | [_ IH]].
-      + right. exists sβ'. split. exact Hβ. eapply CH. apply HR. assumption.
+    - assert (Hα': α ⊢ sα -ɛ-> sα') by (exists kα; assumption).
+      destruct (Hstep sα' Hα') as [[sβ' [Hβ HR]] | [_ IH]].
+      + right. destruct Hβ as [kβ Hβ]. exists kβ. exists sβ'. 
+        split. exact Hβ. 
+        eapply CH. apply HR. assumption.
       + apply IH. assumption.
   Qed.
 
-  Lemma diverges_sil_star {β : SilLTS E Sβ} (R : Chain (divergesF β)) s s' :
+  Lemma diverges_sil_star {β : SilLTS (Kβ,E) Sβ} (R : Chain (divergesF β)) s s' :
     β ⊢ s -ɛ*-> s' -> `R s' -> `R s.
   Proof.
-    induction 1 as [| s s_mid s' Hstep _ IH]; intros Hs'.
+    induction 1 as [| s s_mid s' kβ Hstep _ IH]; intros Hs'.
     - exact Hs'.
-    - apply (b_chain R). right. exists s_mid. split; [exact Hstep | exact (IH Hs')].
+    - apply (b_chain R). right. exists kβ. exists s_mid. split; [exact Hstep | exact (IH Hs')].
   Qed.
 
-  Lemma sim_divpres {α : SilLTS E Sα} {β : SilLTS E Sβ} :
+  Lemma sim_divpres {α : SilLTS (Kα,E) Sα} {β : SilLTS (Kβ,E) Sβ} :
     forall sα sβ, sim_ α β true sα sβ -> diverges α sα -> diverges β sβ.
   Proof.
     change (forall sα sβ, sim_ α β true sα sβ -> diverges α sα -> gfp (divergesF β) sβ).
     coinduction R CH.
     intros sα sβ Hsim Hd. apply (proj1 sim_unfold) in Hsim.
-    inversion Hsim as [? ? [_ [Hsil Hdiv]] |]; subst.
-    pose proof Hd as Hd0. apply diverges_unfold in Hd. destruct Hd as [Hd | [sα' [Hα Hd]]].
+    inversion Hsim as [? ? [_ [Hsil [Hdiv Hdone]]] |]; subst.
+    pose proof Hd as Hd0. apply diverges_unfold in Hd. destruct Hd as [Hd | [kα [sα' [Hα Hd]]]].
     - destruct (Hdiv Hd) as [_ Hfalse].
       apply (gfp_bchain R). eapply sim_div_divpres. apply Hfalse. assumption.
-    - destruct (Hsil sα' Hα) as [[sβ' [[s_mid [Hβ Hstar]] HR]] | [_ Hfalse]].
-      + right. exists s_mid. split; [exact Hβ |].
+    - destruct (Hsil sα' (ex_intro _ kα Hα)) as [[sβ' [[kβ [s_mid [Hβ Hstar]]] HR]] | [_ Hfalse]].
+      + right. exists kβ. exists s_mid. split; [exact Hβ |].
         apply (diverges_sil_star R s_mid sβ' Hstar). exact (CH sα' sβ' HR Hd).
       + apply (gfp_bchain R). eapply sim_div_divpres. exact Hfalse. assumption.
   Qed.
 
-  Lemma soundness_at {α : SilLTS E Sα} {β : SilLTS E Sβ} {sα : Sα} {sβ : Sβ} : 
+  Lemma soundness_at {α : SilLTS (Kα,E) Sα} {β : SilLTS (Kβ,E) Sβ} {sα : Sα} {sβ : Sβ} : 
     sim_ α β true sα sβ -> traces_at (louden α) sα ⊆ traces_at (louden β) sβ.
   Proof.
     intros Hsim p Hp.
@@ -190,11 +199,19 @@ Section SOUNDNESS.
     clear sα sβ Hsim p Hp. intros sβ p (sα & Hsim & Hp).
     apply traces_at_mem in Hp.
     destruct Hp as [t [Hlouden Hp]]. apply (proj1 sim_unfold) in Hsim.
-    inversion Hsim as [? ? [Hvis [Hsil Hdiv]] |]; subst.
-    destruct t as [| [e sα']].
+    inversion Hsim as [? ? [Hvis [Hsil [Hdiv Hdone]]] |]; subst.
+    destruct t as [ | [[] | [e sα']]].
     - exists ↺. split; [| exact Hp].
-      apply louden_mem_div. eapply sim_divpres. apply sim_unfold. exact Hsim.
-      apply louden_mem_div. exact Hlouden.
+      apply louden_div. eapply sim_divpres. apply sim_unfold. exact Hsim.
+      apply louden_div. exact Hlouden.
+    - exists ✓. split; [| exact Hp].
+      apply louden_done in Hlouden as [sα' [Hα_sil_path Hα_done]].
+      apply sim_unfold in Hsim.
+      destruct (sim_sil_star Hα_sil_path Hsim) as [sβ' [Hβ_sil_path Hsim']].
+      apply louden_done. rewrite sim_unfold in Hsim'.
+      inversion Hsim' as [? ? [_ [_ [_ Hdone']]] |]; subst.
+      destruct (Hdone' Hα_done) as [sβ'' [Hβ_sil_path' Hβ_done]].
+      exists sβ''. split. etransitivity. exact Hβ_sil_path. all: assumption.
     - apply louden_mem_vis in Hlouden.
       destruct (Hvis e sα' Hlouden) as [sβ' [Hβ HR]].
       exists (-e-> sβ'). split.
@@ -203,7 +220,7 @@ Section SOUNDNESS.
         exists sα'. split; assumption.
   Qed.
 
-  Theorem soundness {α : SilLTS E Sα} {β : SilLTS E Sβ} : 
+  Theorem soundness {α : SilLTS (Kα,E) Sα} {β : SilLTS (Kβ,E) Sβ} : 
     sim α β -> α ⊒ β.
   Proof.
     intros Hsim. unfold refines, traces. intros p Hp.
