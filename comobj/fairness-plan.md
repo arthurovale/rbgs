@@ -12,6 +12,10 @@ History:
 - 2026-12-11: no protocol is required to accept anything. A refusal discards the runs that
   insist on the refused move (§3), and the property that implementations must have is stated
   separately: being live (§7). Dead states, the reserved class and ⟨T⟩ are gone.
+- 2026-12-14: a protocol records the class on each step and the enabled classes on each state
+  (§3); the class map on labels is no longer part of the definition. The transition systems
+  underneath no longer have silent kinds: a protocol is a system whose events carry the class
+  and say whether the step is silent (§13).
 
 This document describes how fairness is meant to work in the coalgebra-spans model formalized in
 `comobj/`. The drafts it builds on live in `async-ccal/drafts/coalgebra spans/` (v3 sources,
@@ -25,8 +29,8 @@ This document describes how fairness is meant to work in the coalgebra-spans mod
 | relay | a two-sided move where a neighbour initiates one half and the protocol completes the other in the same step |
 | mixed pair | a two-sided move of opposite signs: a join A⁺×B⁻, which needs both neighbours to move at once, or an all-own pair A⁻×B⁺, which the protocol initiates on both sides. Both are excluded (§1) |
 | class | a fairness class, as in an IOA partition; each protocol has its own class set K_σ, which is part of the protocol, not of its type. Classes are never observed |
-| serves | the class a step serves, if any: the class map's value on an own visible move, k on ɛ[k], none otherwise |
-| enabled | `en s`, the classes served by some step leaving s. In a composite, the sum of the components' |
+| serves | the class recorded on a step, if any. Only own moves, visible or silent, carry one |
+| enabled | `en s`, the classes owed at s; part of the protocol. In a protocol written by hand, the classes on the steps leaving s; in a composite, the sum of the components' |
 | at rest | `en s = ∅`: nothing is owed. These are exactly the states that offer ✓ |
 | refusal | a state refuses a neighbour's move when it has no step for it. An owed move that is refused forever makes the run unfair, so the run is discarded (§3) |
 | magic | a protocol in which some finite run that is reached has no fair completion; in the extreme it has no traces and refines everything |
@@ -118,16 +122,19 @@ through a relay (§12).
 ## 2. Classes
 
 - Classes belong to the protocol, as IOA's partition belongs to the automaton and not to its
-  signature. A protocol σ : A ⊸ B packages its state space S_σ, its class set K_σ and its class
-  map p_σ. The type A ⊸ B depends only on the signatures.
-- Obligations sit only with the initiator. p_σ assigns a class, or none, only to moves σ
-  initiates: A⁻ and B⁺ events, and silent steps. A move with no class is optional; a move with
-  a class is owed.
+  signature. A protocol σ : A ⊸ B packages its state space S_σ and its class set K_σ, and each
+  of its steps records the class it serves, or none (§3). The type A ⊸ B depends only on the
+  signatures.
+- Obligations sit only with the initiator. Only moves σ initiates carry a class: A⁻ and B⁺
+  events, and silent steps. A move with no class is optional; a move with a class is owed.
+- IOA partitions actions. Here the classes partition steps, which is more general: the same
+  label can occur on two steps with different classes. Composition needs this (§4). A partition
+  of the labels gives one of the steps, and that is how a protocol is usually written by hand.
 - A class may group moves on both interfaces and silent steps, as an IOA task can mix outputs
   and internal actions.
-- Silent steps carry their class as a tag ɛ[k] with k ∈ K_σ, or no class (ɛ[∅]). Silent steps
-  need classes: otherwise a protocol in the middle of internal work would be at rest, offer ✓,
-  and be allowed to idle forever in a composite.
+- A silent step of class k is written ɛ[k], and one with no class ɛ[∅]. Silent steps need
+  classes: otherwise a protocol in the middle of internal work would be at rest, offer ✓, and be
+  allowed to idle forever in a composite. A hidden move also keeps the class it served (§4).
 - Receivers carry no classes for events they receive. A protocol that initiates nothing (the
   identity) carries no obligations.
 - Protocols carry no fairness assumptions about their environment. The one way a protocol
@@ -147,23 +154,31 @@ through a relay (§12).
 
 ```
 σ : A ⊸ B
-  states      S, with a start state
-  classes     K_σ
-  steps       s —x→ s′       x a label of [A & B], or silent: ɛ[∅] or ɛ[k]
-  class map   p_σ, giving each own visible label a class or none
+  states    S, with a start state
+  classes   K_σ
+  steps     s —(c, x)→ s′     x a label of [A & B], or silent;  c a class of K_σ, or none
+  en s      the classes owed at s
+  ✓ at s    when en s = ∅
 
-  serves x    p_σ x on an own visible move;  k on ɛ[k];  none otherwise
-  en s        the classes served by some step leaving s
-  ✓ at s      when en s = ∅
+  rules     c is none unless x is an own label or silent
+            every class on a step leaving s is in en s
 ```
 
-- There is no well-formedness condition beyond the label set. In particular a state may refuse
+- The silent step with class k is the ɛ[k] of §2, and the silent step with no class is ɛ[∅].
+- A protocol written by hand gives a class map on its own labels, as IOA gives tasks, and owes
+  exactly what it can do: c is the class of x, and `en s` is the set of classes on the steps
+  leaving s. Neither survives composition (§4), which is why the definition records the class on
+  the step and `en` on the state.
+- Beyond the two rules there is no well-formedness condition. In particular a state may refuse
   a move its neighbour initiates.
 - A protocol with no classes is at rest everywhere, so it may stop anywhere.
 - Divergence of the whole system is written as a step into the bottom state ↺_S, or as a silent
   loop. Authors never write ✓: it is offered exactly at the states at rest.
-- In Rocq, labels are `Exc (option K_σ) L`, where `ex None` is ɛ[∅] and `ex (Some k)` is ɛ[k].
-  [Tsil](SilLTS.v#L36) is indexed by the pair (K, L).
+- c is part of the runs and not of the traces. It decides which runs are fair (§5), and
+  refinement compares traces in which it is erased (§6).
+- In Rocq, a protocol is a system in which every step is an event, over the events
+  `option K_σ * Sil L`, together with `en`. `Sil L` is a visible label or ɛ. The transition
+  systems underneath know nothing about classes (roadmap, decision 9).
 
 ### Refusals
 
@@ -198,22 +213,40 @@ property that rules it out.
 
 For σ : A ⊸ B and τ : B ⊸ C, the composite σ ; τ has states (s, t) and classes K_σ + K_τ.
 
-- **σ alone:** a step of σ that does not touch B. τ stays put.
+- **σ alone:** a step of σ that does not touch B. τ stays put, and the step keeps its class.
 - **τ alone:** the same on the other side.
-- **Synchronized:** both steps carry the same B move, which is hidden. The A and C parts
-  remain, following the drafts' label composition table.
-- A composite step serves the class of the component that initiates it.
+- **Synchronized:** a step (c, x) of σ and a step (c′, y) of τ whose labels carry the same B
+  move, which is hidden. The A and C parts remain, following the drafts' label composition
+  table.
+- Classes are not synchronized. c and c′ belong to different sets, K_σ and K_τ, and the
+  interface B has only plain labels, so neither side sees the other's classes. At most one of c
+  and c′ is a class: a B move is own for exactly one side, and the other side receives it by an
+  Env step or a relay, which carry none. The composite step keeps that class.
 - `en (s, t) = en s + en t`. Each side's enabledness is its own, even when the other side
   refuses the move. So a class can be enabled in the composite at a state where no step serves
   it.
 - ✓ is offered when both sides offer it.
 - There are no idle steps: a component that does not move is simply not part of the step.
 
-The composite is again a protocol, in a more general sense than §3: the class a visible step
-serves is recorded on the step, not computed from its label, and `en` is given, not derived. The
-same visible label can arise in two ways with different classes. For example a⁻ comes from σ's
-own move a⁻, or from τ's own move b⁻ through σ's relay (a⁻, b⁻). The protocols of §3 are the
-special case where both are derived.
+For a move b⁺, which σ initiates (b⁻ is symmetric, with τ's class):
+
+| σ's step | τ's step | Composite step |
+|---|---|---|
+| (k, b⁺) | (none, b⁺) | ɛ[k] |
+| (k, b⁺) | (none, (b⁺, c⁺)) | (k, c⁺) |
+| (none, (a⁺, b⁺)) | (none, b⁺) | (none, a⁺) |
+| (none, (a⁺, b⁺)) | (none, (b⁺, c⁺)) | (none, (a⁺, c⁺)) |
+
+The composite is again a protocol: both rules of §3 are preserved. It also shows why the class
+is recorded on the step and `en` on the state. Neither can be recovered from the rest.
+
+- **The class is not a function of the label.** The same visible label can arise in two ways
+  with different classes. Let σ pass the client's `get` down by the relay (get_A⁻, get_B⁻), and
+  also call get_A⁻ on its own to refresh, with class r. Let τ owe the call get_B⁻, with class q.
+  In σ ; τ, the step get_A⁻ serves r when it is σ's refresh and q when it is τ's call. If the
+  label decided the class, τ's calls would discharge σ's refresh, or the reverse.
+- **`en` is not a function of the steps.** If σ owes b with class k and τ refuses b, no step
+  with class k leaves (s, t), and k must still count as enabled there (§3).
 
 - The identity has one state, relays only, and no classes. It is neutral: σ ; id = σ.
 - Unit and associativity laws hold up to canonical renaming of classes, just as states already
@@ -228,7 +261,8 @@ A run is recorded as a sequence of entries (E, c, v):
 - c is the class the step serves, if any;
 - v is the visible label, if any.
 
-These sequences are the existing `traces` of the protocol with every step made visible.
+c and v are the step's label, so these sequences are the plain `traces` of the protocol, in
+which every step is already an event, with `en` of the state added to each entry.
 
 ```
 fair w   :=  w ends with ✓ or ↺,
@@ -237,8 +271,9 @@ fair w   :=  w ends with ✓ or ↺,
 
 - **Fair traces:** take the fair sequences, keep the visible labels, drop the silent entries,
   and turn an infinite silent tail into ↺.
-- With no classes every sequence is fair, and the fair traces are the plain traces
-  `traces (louden σ)` of the protocol, which offers ✓ at every state.
+- With no classes every sequence is fair, and the fair traces are the plain traces of the
+  protocol: `traces` after `louden`, once the class component is dropped from its labels. Such a
+  protocol offers ✓ at every state.
 
 **Example.** P loops on an unclassed `a` and has a silent exit ɛ[k] to a state at rest. On
 `a a a …` every entry has k in E and does not serve k, so the sequence is not fair. P's fair
@@ -339,9 +374,9 @@ Sched K
 
 Fair σ     σ run in step with Sched K_σ
   states   (s, d), starting from (s₀, d) for every d
-  steps    (s, d) —x→ (s′, d′)          when s —x→ s′ and d —(en s, serves x, en s′)→ d′
+  steps    (s, d) —x→ (s′, d′)          when s —(c, x)→ s′ and d —(en s, c, en s′)→ d′
   ✓        at (s, d) when σ offers ✓ at s
-  classes  none: every ɛ[k] becomes ɛ[∅]
+  classes  none: the class is dropped from every step
 ```
 
 A class that keeps waiting across a step must see its deadline drop. Any other deadline may be
@@ -495,7 +530,7 @@ Hold is the proposal (§15).
     re-export the output with a relay, in the same step. This replaces the all-own pair of an
     earlier plan and is still to be worked out (§15);
   - inputs are Env moves, and internal actions are ɛ[k];
-  - IOA's partition becomes the protocol's class map, on outputs and internal actions; a task
+  - IOA's partition gives the class of each step, for outputs and internal actions; a task
     may mix outputs on both sides and internal actions;
   - input-enabled automata never refuse, so their embeddings are live.
 
@@ -519,24 +554,26 @@ Hold is the proposal (§15).
 
 | Stage | Coalgebra |
 |---|---|
-| protocol | S → Pd(F_{L,K} S), with a class on each step and `en` on states |
+| protocol | S → Pd(G_{(K+1)×(L+1)} S), with `en` on states |
 | composite | the same shape over S × T, with classes K_σ + K_τ |
+| classes forgotten | S → Pd(F_L S) |
 | `Fair` | S × D → Pd(F_L(S × D)), with D the deadlines and no classes |
 | saturated (`louden`) | S × D → Pd(G_L(S × D)) |
 | traces | a set of Tr_L |
 
-- F_{L,K} S = (⇑(L + K + 1) ⊗ ⇑S) ⊕ Σ, where L + K + 1 are the visible labels, the tagged silent
-  steps and the untagged silent step.
-- G_L S = (⇑L ⊗ ⇑S) ⊕ Σ
+- G_E S = (⇑E ⊗ ⇑S) ⊕ Σ: a system in which every step is an event of E.
+- F_L = G_{L+1}: a system with visible labels L and one silent step.
 - Σ = {↺, ✓}
+- The events of a protocol are (K + 1) × (L + 1): a class or none, and a visible label or
+  silence. Classes appear there and nowhere else: F and G do not mention them.
 
 ## 14. Proof obligations
 
 1. Composition lemma: the fair runs of σ ; τ are the pairs of fair runs that agree on B (§5),
    for arbitrary protocols. Refinement preserved by composition follows.
 2. Realization theorem: `traces (louden (Fair σ))` equals the fair traces of σ (§9).
-3. Laws: composition never produces a mixed pair; the identity is neutral and composition is
-   associative, up to renaming classes.
+3. Laws: composition never produces a mixed pair and preserves the two rules of §3; the
+   identity is neutral and composition is associative, up to renaming classes.
 4. Live protocols (§7): a protocol that never refuses is live; the identity and the copycats
    are live; live protocols are closed under composition.
 5. A live protocol is free of magic: every finite run extends to a fair one.
@@ -555,10 +592,21 @@ accepts it and can never be at rest afterwards (§3).
 - The exact form of condition (b) of §7. Candidates: a strategy for σ's own moves; or a
   restriction of σ's own moves together with a progress measure that inputs cannot increase.
   Either is harder to state in Rocq than "accepts everything".
-- One class per step, or a set. This plan assumes at most one, which matches IOA and fits the
-  tag ɛ[k]. An earlier plan allowed a set on visible moves.
-- How a composite step records the class it serves when it is visible, and how `en` is supplied
-  (§4). The roadmap proposes an encoding.
+- One class per step, or a set. This plan assumes at most one, which matches IOA. A set is
+  needed only if joins come back (next item). The choice concerns a protocol's labels and their
+  composition, and nothing underneath.
+- Mixed pairs as a larger model. Protocols would be labelled by the full product, joins and
+  all-own pairs included, with the protocols over [A & B] as a sub-class closed under
+  composition. Since a refusal discards (§3), a join has a defined meaning, and a protocol that
+  uses one is a building block that is not live, like T. Not decided.
+  - Gains: composition is defined once, on the product (see the item on [A & B] below), and an
+    IOA broadcast is one step again.
+  - Costs: a join has two initiators, so a step carries a set of classes. A same-sign pair of a
+    composite is then not always a relay: σ's (a⁻, b⁺) against τ's join (b⁺, c⁻) gives
+    (a⁻, c⁻), which σ owes and which needs the C side. So the sub-class has to be defined by
+    two conditions, labels in [A & B] and a class only on own or silent steps.
+  - In cc ; σ ; cc every visible step is one-sided, whatever σ is. So mixed pairs would matter
+    for building blocks only.
 - How an explicit ↺ transition of one component composes.
 - Infinitely many classes enabled at once. "Serve the class that has waited longest" (§7) needs
   the classes to be countable.
@@ -593,6 +641,28 @@ Set aside, with the reason:
   Example: σ owes b, then owes x; τ₁ accepts b and τ₂ refuses it, so τ₂ ⊑ τ₁; but σ ; τ₂ has the
   trace ✓, which is not a trace of σ ; τ₁. Keeping such runs needs traces that record what is
   accepted.
+- **Deriving `en` from the steps, as IOA does** ("enabled" as "has a step"). In a composite this
+  is joint enabledness, the previous item. It is correct exactly when no owed move is ever
+  refused, which is IOA's input-enabledness. A model built on it cannot discard anything, since
+  every finite run of an IOA extends to a fair one, and T ; cc has to discard the runs in which
+  the copycat forwards to a busy T (§11).
+- **A dead state in place of `en`** (considered 2026-12-14). A refused owed move becomes a step
+  of the composite into a state with no steps and no ✓, so that "enabled" is again "has a step".
+  It gives the same fair traces, and makes "refusing is accepting and dying" true by definition.
+  Set aside because its costs fall on composition: two more rules (a refused output goes to the
+  dead state, and a component that dies kills the composite), and a dead state to thread through
+  every product of state spaces. With `en`, a dead state is definable, as a state that owes a
+  class and has no steps, and it kills every composite through fairness alone.
+- **A class map on labels in place of the class on each step** (IOA's partition of actions).
+  With relays it is not preserved by composition: one visible label of a composite can come
+  from either component, with different classes (§4). A map into sets of classes does not help:
+  it says which classes a label can serve, and fairness needs the one this step did serve. It
+  would work for protocols with one-sided labels only, at the price of the identity of §4, which
+  is made of relays. The class map remains the way protocols are written by hand (§3).
+- **Silent kinds in the transition systems underneath** (2026-11-27 to 2026-12-13). The class of
+  a silent step was a tag in the label type of every system, so `louden`, refinement and the
+  simulation all carried a kind type, while the class of a visible step had to go in its event.
+  Replaced by classes in the protocol's events only (§13).
 - **Fairness judged on runs (fobs) with a fair simulation.** The main line until 2026-11-30.
   Paths as data put a choice principle on the main line, and magic composites were not
   addressed.
@@ -642,8 +712,9 @@ Kept for later:
 
 The implementation plan is in [fairness-roadmap.md](fairness-roadmap.md). In short:
 
-1. Existing files, in dependency order, with silent kinds and ✓: Exception, SilLTS, VisLTS,
-   Traces, Refinement and Simulation are done; TraceExamples remains.
+1. Existing files, in dependency order: SilLTS, VisLTS, Traces, Refinement and Simulation have
+   ✓. SilLTS, VisLTS, Refinement and Simulation also have silent kinds, which are to be removed
+   again; then TraceExamples.
 2. New files at the level of a single label set: sequences and observations; classed systems,
    the fairness predicate and refinement; the scheduler, `Fair` and the realization theorem.
 3. Signatures and protocols: [Sig.v](Sig.v), label composition, protocols, composition and its

@@ -1,14 +1,12 @@
 # Fairness: Rocq roadmap
 
-Status (2026-12-13): steps 1 and 3 to 8 are done. [Exception.v](Exception.v),
-[SilLTS.v](SilLTS.v), [VisLTS.v](VisLTS.v), [Traces.v](Traces.v) and
-[Refinement.v](Refinement.v) have silent kinds and ✓ and are compiled, and
-[LCoalg.v](LCoalg.v) needed no change. [Simulation.v](Simulation.v) is finished, with a ✓ clause
-in the game and soundness for traces with ✓; a copy of it compiles against the current files,
-but `Simulation.vo` itself had not been rebuilt when this was written. Step 9
-([TraceExamples.v](TraceExamples.v)) is next: it has not been updated since 2026-10-28, so it is
-expected not to build against the new files (not checked by running the build). Step 2 was
-skipped.
+Status (2026-12-14): the files up to [Simulation.v](Simulation.v) have ✓ and silent kinds, and
+`make` reports `comobj/Simulation.vo` as up to date. Decision 9, taken today, removes the silent
+kinds from the transition systems again. So [SilLTS.v](SilLTS.v), [VisLTS.v](VisLTS.v),
+[Refinement.v](Refinement.v) and [Simulation.v](Simulation.v) need a second visit, which only
+removes cases (steps 4, 5, 7 and 8 below). None of it has been done. [LCoalg.v](LCoalg.v) and
+[Traces.v](Traces.v) are not affected, and [Exception.v](Exception.v) is no longer needed.
+[TraceExamples.v](TraceExamples.v) (step 9) has not been updated since 2026-10-28.
 
 History: written 2026-11-26; reorganized 2026-11-27 for a single pass, with decisions 1 to 3;
 2026-11-28, fobs as the grounding notion; 2026-11-30, decision 4 (per-class divergence dropped);
@@ -16,7 +14,10 @@ History: written 2026-11-26; reorganized 2026-11-27 for a single pass, with deci
 the main line, and moves `Fair` from a deferred track onto it; 2026-12-11, decision 6 (no mixed
 pairs, so [Sig.v](Sig.v) goes back to its earlier label set) and decision 7 (no protocol is
 required to accept anything; being live is a property, with its own step 17); 2026-12-13,
-decision 8 (`refines` relates systems with different kind types).
+decision 8 (`refines` relates systems with different kind types); 2026-12-14, decision 9 (the
+transition systems have no kinds, and a system with classes is a visible system whose events
+carry them; this supersedes decisions 1, 2 and 8) and decision 10 (the class is recorded on
+each step and `en` is part of the record; formerly open decision 3).
 
 This file is the companion to the plan, which describes the design; this file says in which
 order to build it.
@@ -26,30 +27,32 @@ order to build it.
 - Each existing file is opened once and left finished. New files are created once, in
   `_CoqProject` order. Every decision that affects a file's contents is settled before the pass
   reaches that file.
-- Silent kinds and ✓ are added to each existing file in the same visit: ✓ goes straight into
-  `Tsil`, `Tvis` and `Tr`, with no temporary trace type.
-- The build is broken from step 5 until step 9, while the existing files downstream of
-  [VisLTS.v](VisLTS.v) are updated in order. During that stretch, compile file by file, e.g.
-  `perl -e 'alarm 590; exec @ARGV' make comobj/TraceExamples.vo`. After step 9 the whole
-  existing development builds again.
+- ✓ went straight into `Tsil`, `Tvis` and `Tr`, with no temporary trace type. The silent kinds
+  added in the same visit are the exception to "opened once": decision 9 removes them, in a
+  second visit to SilLTS, VisLTS, Refinement and Simulation.
+- During the second visit the build is broken downstream of [SilLTS.v](SilLTS.v) until each
+  file has been updated, in order. Compile file by file, e.g.
+  `perl -e 'alarm 590; exec @ARGV' make comobj/VisLTS.vo`. After step 9 the whole existing
+  development builds again.
 
 ## Principles
 
-- Silent kinds are structured: a silent step carries its kind (its class, or none) in the label
-  type itself, not through a predicate on labels. Silent kinds are encoded as `option K`:
-  `ex None` is an untagged silent step and `ex (Some k)` a silent step of class k.
-- Exceptions are more general than silent steps, so [Exception.v](Exception.v) defines no
-  notations for silent steps. Each notation is defined in the file where it makes sense.
-- New code builds on [Exception.v](Exception.v). [SilEvents.v](SilEvents.v) is kept as a legacy
-  file for the code that already uses it.
-- Steps 1 to 12 work at the level of communicating objects: a single label set and a coalgebra
-  α : S → convex_set (Tsil (K, E) S), with no signatures and no arrow A ⊸ B. Fairness, the
-  scheduler and `Fair` are general infrastructure for labelled transition systems with classes.
-  Signatures, composition and live protocols come after (steps 13 to 17).
-- State things over `α : S -> convex_set (Tsil (K, E) S)` where possible, as `sil_star` and
+- The transition systems know nothing about classes (decision 9). `SilLTS E` has one silent
+  step, `VisLTS E` has none, and `louden`, `traces`, `refines` and the simulation are stated for
+  an arbitrary event type.
+- A system with classes is a visible system whose events carry them: a class, or none, together
+  with a visible label or ɛ. Whether a step is silent is read off its event, and a silent step
+  keeps its class.
+- [SilEvents.v](SilEvents.v) is the label category of silent systems, as it was before the
+  exception type. No file of the pass needs [Exception.v](Exception.v).
+- Steps 3 to 12 work at the level of communicating objects: a single label set and a coalgebra,
+  with no signatures and no arrow A ⊸ B. Fairness, the scheduler and `Fair` are general
+  infrastructure for labelled transition systems with classes. Signatures, composition and live
+  protocols come after (steps 13 to 17).
+- State things over `α : S -> convex_set (Tsil E S)` where possible, as `sil_star` and
   `diverges` already do, rather than over the `SilLTS` record.
 - There are no runs as data. Label sequences are elements of `Tr`, obtained with the existing
-  `traces` from the system with every step made visible (step 10).
+  `traces`: a system with classes already has every step as an event (step 11).
 - Fairness is defined by a predicate; ℕ appears only in `Sched`, which is one realization
   (step 12). No definition outside step 12 mentions deadlines.
 - Names already in the compiled files are fixed. Other names below (files, types, constructors,
@@ -76,39 +79,14 @@ order to build it.
 
 ### Made
 
-1. Silent kinds and the exception type.
-   - `Exc` lives in its own file, [Exception.v](Exception.v), which imports `structures.Posets`
-     for `;;`. It is used by all new code.
-   - The core is term-level, as ordinary polymorphic definitions, because classes vary at the
-     term level (protocol records, relabelling, composites).
-   - `Exc K L := ev (l : L) | ex (e : K)`, exceptions first.
-   - Functorial action: `ex_fmap` on exceptions and `ev_fmap` on events, each with identity and
-     composition laws.
-   - Monad structure for fixed K: `exc_ext`, `exc_kl_compose g f := f ;; exc_ext g`,
-     `exc_kl_emb`, with the monad and Kleisli laws. Laws are stated at the level of functions
-     with `;;`, mirroring the set monad in
-     [structures/SemiLattices.v](../structures/SemiLattices.v).
-   - `ex_fmap` is a monad morphism: `ex_fmap_ev` and `ex_fmap_ext`. Relabelling kinds relies on
-     this.
-   - Silent kinds are `option K`, with no wrapper type.
-   - `Sil L` becomes an abbreviation for `Exc (option Empty_set) L`. [SilEvents.v](SilEvents.v)
-     stays as a legacy file: its only change is that abbreviation (step 2, not yet done).
-   - Notations live where they make sense, not in Exception.v (see Principles).
-2. The label category for systems with kinds is graded, with total kind maps.
-   - Objects are pairs (K, E). A morphism (K, E) → (K′, E′) is a total map K → K′ on kinds
-     together with a map E → Exc (option K′) E′ on events.
-   - It is `ExcBase`, a `Category` module in Exception.v, with
-     `compose g f := (fst f ;; fst g, snd f ;; graded_exc_ext g)`: it relabels the kinds of the
-     first map's silent results, then extends with `exc_ext`.
-   - Plain maps embed into it through `ExcEmb`, a functor from `Prod SET SET`. `TsilF`'s map
-     and pure relabellings go through this embedding.
-   - It is the label category that `LCoalg` is instantiated with for silent systems, and
-     `TsilF : Bifunctor ExcBase PPoset PPoset`.
-   - Set_ε is its full subcategory at K = Empty_set, matching `Sil = Exc (option Empty_set)`.
-   - With total kind maps, forgetting kinds (ɛ[k] ↦ ɛ[∅]) is not a morphism of this category,
-     because there is no map K → Empty_set. Saturation does not need it to be: it splices every
-     silent step directly in `vstep`. Classes are relabelled along total maps where needed, for
-     instance in the unit and associativity laws of composition.
+1. Superseded by decision 9 (2026-12-14). Silent kinds were carried by an exception type,
+   `Exc K L := ev (l : L) | ex (e : K)` in [Exception.v](Exception.v), with its functorial
+   actions and monad structure; a silent kind was an `option K`. The file is complete and
+   compiled, and nothing in the pass needs it any more.
+2. Superseded by decision 9. The label category for systems with kinds was the graded category
+   `ExcBase` of Exception.v: objects (K, E), and as morphisms a total map on kinds together with
+   a map E → Exc (option K′) E′. Silent systems go back to `SilEvents`, whose morphisms are maps
+   E → Sil E′.
 3. Completion (✓) is a case of the shapes, not a label.
    - `Tsil` and `Tvis` have a ✓ summand, and `Tr` has a ✓ constructor, with no temporary trace
      type (all done). This is the drafts' Σ = {⊥, ✓}.
@@ -165,13 +143,49 @@ order to build it.
    - `Atomic(T) = T ; cc`, where T refuses calls while it is busy.
    - The version of 2026-12-10 required every protocol to accept everything and used dead
      states in atomic cores. The two have the same power (plan §16).
-8. `refines` relates systems with different kind types (2026-12-13; formerly open decision 5).
-   - `refines α β` is stated for `α : SilLTS (Kα, E) Sα` and `β : SilLTS (Kβ, E) Sβ`: the same
-     events, any two kind types. `louden` forgets kinds, so both sides become visible systems
-     over E and their traces are compared directly.
-   - Reflexivity and transitivity are proved at that generality.
-   - Consequence: `Fair σ` and `Fair σ′`, which come from protocols with unrelated class sets,
-     are compared by `refines` as they are. `Fair` does not have to erase kinds.
+8. Superseded by decision 9. `refines` was stated for two systems over the same events and any
+   two kind types (2026-12-13; formerly open decision 5), so that `Fair σ` and `Fair σ′` could
+   be compared although their class sets are unrelated. With no kinds, `refines` compares two
+   systems over the same events, and `Fair σ` and `Fair σ′` are such systems.
+9. The transition systems have no kinds. Classes live in the events of the systems that have
+   them (2026-12-14, plan §3 and §13).
+   - `Tsil E S` is `lift (unit + Sil E * S)`: ↺, ✓, or a step labelled by a visible event `'x`
+     or by ɛ. `Sil` and the label category `SilEvents` are those of
+     [SilEvents.v](SilEvents.v). `Tvis E S` does not change.
+   - This is the shape from before the exception type (commit 6b5b39a) with ✓ added. It is not a
+     plain revert: ✓ and the order of the cases (decision 3) came later and stay. It is the
+     current files with `Exc (option K) E` replaced by `Sil E`.
+   - A system with classes is a visible system over the events `C * Sil L`: a class component,
+     and a visible label or ɛ. `(c, 'x)` is a visible step and `(c, ɛ)` a silent one. For at
+     most one class per step, C is `option K`.
+   - It is a visible system, and not a silent system over `option K * L`, because the silent
+     step of a silent system carries no class, and a hidden move must keep the class it served
+     (plan §4).
+   - Forgetting classes maps `snd` over the events and gives a silent system over L.
+     `Tsil L S` and `Tvis (Sil L) S` are the same carrier, but the two coalgebra records are
+     distinct, so the conversion repackages the fields (step 10).
+   - `Fair` produces a silent system over L (step 12).
+   - Consequences: Exception.v is not needed; decisions 1, 2 and 8 are superseded; `expose` is
+     not needed, and the bridge lemma of step 10 is a statement about silent systems alone;
+     whether a step carries one class or a set (open decision 4) does not concern steps 3
+     to 10.
+10. The class is recorded on each step, and `en` is part of the record (2026-12-14; formerly
+    open decision 3; plan §3 and §4).
+    - A classed system over classes K and labels L is a visible system over `C * Sil L`
+      together with `en : S -> set K`.
+    - Conditions: every class on a step leaving s is in `en s`, and ✓ is offered at s iff `en s`
+      is empty. The converse of the first is not required: in a composite, a class whose move
+      the other side refuses is enabled with no step carrying it.
+    - Neither piece can be derived in a composite. The class of a visible step is not
+      determined by its label, because one label can come from either component. `en` is not
+      determined by the steps, because a refused move leaves none.
+    - A class map on labels is not part of the record. A constructor builds the classed events
+      and `en` from a system and a class map, for systems written by hand.
+    - Fairness and the scheduler only ask whether a step serves a class k. Steps 11 and 12 take
+      this as a predicate `serves : C -> K -> Prop` (for `option K`, `c = Some k`), so they do
+      not depend on open decision 4.
+    - Set aside: a dead state in place of `en`, and a class map in place of the class on each
+      step (plan §16).
 
 ### Still open
 
@@ -184,21 +198,12 @@ order to build it.
 2. Pointed state spaces with discrete components. The states of `Fair` are pairs of a state and
    a deadline function K → ℕ, and deadlines are discrete, so the pair needs a pointed
    construction that fits the typeclass discipline. Settle it before step 12.
-3. The encoding of classed systems (plan §4, §15). Proposed:
-   - the events of a classed system over (K, L) are `option K * L`, so a visible step records
-     the class it serves, and a silent step records it in its tag;
-   - `en : S -> set K` is a field of the record, with well-formedness conditions: every class
-     served by a step leaving s is in `en s`, and ✓ is offered at s iff `en s` is empty. The
-     converse is not required: in a composite, a class whose move the other side refuses is
-     enabled with no step serving it;
-   - a constructor derives both from a system and a class map on its labels, for base
-     protocols.
-
-   The alternative, a class map on labels only, does not cover composites, where the class of a
-   visible step is not determined by its label. Settle it before step 11.
-4. One class per step, or a set (plan §15). The roadmap assumes at most one. Settle it before
-   step 11.
-5. Settled on 2026-12-13: see decision 8. The numbers of the other open decisions are kept.
+3. Settled on 2026-12-14: see decision 10.
+4. One class per step, or a set (plan §15). The roadmap assumes at most one, `option K`. Since
+   decisions 9 and 10 it concerns only the events of protocols and their composition, so it
+   can wait until step 14.
+5. Settled on 2026-12-13 (decision 8), and moot since decision 9. The numbers of the other open
+   decisions are kept.
 6. How an explicit ↺ transition of one component composes (plan §15). Settle it before step 15.
 7. Whether class sets are required to be countable (plan §15). Only step 17 needs it.
 8. How composition is defined on `[A && B]` (plan §15). The drafts give two routes in
@@ -210,50 +215,64 @@ order to build it.
    must be able to keep its run fair whatever its neighbours do. Candidates: a strategy for the
    protocol's own moves; or a restriction of its own moves together with a progress measure that
    inputs cannot increase. Settle it before step 17.
+10. Whether mixed pairs come back as a larger model, with the protocols over `[A && B]` as a
+    sub-class closed under composition (plan §15). Not decided. If they do, Sig.v keeps the
+    full product and step 13 changes, open decision 8 is settled by composing on the product,
+    and open decision 4 is settled in favour of a set.
 
 ## The pass
 
-### Step 1: [Exception.v](Exception.v) (done)
+### Step 1: [Exception.v](Exception.v) (done, no longer needed)
 
 - Written and compiled: `Exc`, `ex_fmap`, `ev_fmap` and their laws; `exc_ext`,
   `exc_kl_compose`, `exc_kl_emb`; the monad and Kleisli laws; `ex_fmap_ev`, `ex_fmap_ext`;
-  `graded_exc_ext`; `ExcBase` (decision 2) with its category laws; `ExcExt`, the faithful functor
+  `graded_exc_ext`; `ExcBase` with its category laws; `ExcExt`, the faithful functor
   `ExcBase` → `SET` sending (K, E) to `Exc (option K) E`; `ExcEmb`, the embedding of plain maps
   as a functor from `Prod SET SET`.
+- Since decision 9, no file of the pass imports it once steps 4 and 5 are redone. Whether it
+  stays in the repository and in `_CoqProject` is not decided.
 
-### Step 2: [SilEvents.v](SilEvents.v) (legacy, not done)
+### Step 2: [SilEvents.v](SilEvents.v) (nothing to do)
 
-- Nothing done so far depends on it: SilLTS and VisLTS import Exception.v directly. It is needed
-  before [Sig.v](Sig.v) is revisited (step 13), which is the only file still importing SilEvents.
-- Import Exception.v and replace the inductive `Sil` by the abbreviation
-  `Sil L := Exc (option Empty_set) L`. This requires moving `comobj/Exception.v` before
-  `comobj/SilEvents.v` in `_CoqProject` (it is currently listed after).
-- Its existing notations (`⇑`, `'x`, ɛ) are redefined here for the abbreviated type.
-- Keep its Set_ε category (`SilentEventsBase`), product (`silProd`) and coproduct structure
-  working on the abbreviated type. No new development goes here.
-- Compiles when: SilEvents and Sig build.
+- The change planned here, replacing the inductive `Sil` by an abbreviation over `Exc`, is
+  cancelled by decision 9.
+- The file is used as it is; it has not changed since commit 6b5b39a. It provides `Sil` with
+  `'x` and ɛ, the category `SilEvents` whose morphisms are maps E → Sil E′, and the product
+  `silProd`. It is the label category of [SilLTS.v](SilLTS.v) again (step 4), and
+  [Sig.v](Sig.v) already uses it.
 
 ### Step 3: [LCoalg.v](LCoalg.v) (done, unchanged)
 
 - It is generic in the label category and the bifunctor, and needed no change.
 
-### Step 4: [SilLTS.v](SilLTS.v) (done)
+### Step 4: [SilLTS.v](SilLTS.v) (done with kinds; second visit to do)
 
-- Written and compiled: `Tsil (K, E) S` with transitions labelled by `Exc (option K) E` and the
-  ✓ summand; `Tsil_map` and `TsilF` over `ExcBase`; the notations ɛ[∅], ɛ[k], `'x`, ✓ and ↺;
-  `sil_star`, `sil_plus` and `diverges`, which count every silent step whatever its kind;
-  `sil_loop`.
-- Added on 2026-12-13, while doing step 8: `sil_star_preorder`, so `reflexivity` and
-  `transitivity` work on silent paths; `sil_star_step`; `sil_plus_trans`.
+- Current state, compiled: `Tsil (K, E) S` with transitions labelled by `Exc (option K) E` and
+  the ✓ summand; `Tsil_map` and `TsilF` over `ExcBase`; the notations ɛ[∅], ɛ[k], `'x`, ✓ and ↺;
+  `sil_star`, `sil_plus`, `diverges` and `sil_loop`; and, added on 2026-12-13,
+  `sil_star_preorder`, `sil_star_step` and `sil_plus_trans`.
+- Second visit (decision 9):
+  - `Tsil E S := lift (unit + Sil E * S)`, importing SilEvents in place of Exception;
+  - `Tsil_map` and `TsilF` over `SilEvents`, and `SilLTS` as `LCoalg SilEvents TsilF`;
+  - one silent step, ɛ, where there are now ɛ[∅] and ɛ[k]. ✓, ↺ and `'x` stay;
+  - `sil_star`, `sil_plus`, `diverges`, `sil_loop` and the lemmas keep their statements, with E
+    in place of (K, E).
+- The version at commit 6b5b39a has these definitions without ✓, and can serve as a reference.
+- Compiles when: SilLTS builds.
 
-### Step 5: [VisLTS.v](VisLTS.v) (done)
+### Step 5: [VisLTS.v](VisLTS.v) (done with kinds; second visit to do)
 
-- Written and compiled: `Tvis E S` with the ✓ summand; `TvisF`; `Tsil_copair`, `tvis_tsil`,
+- Current state, compiled: `Tvis E S` with the ✓ summand; `TvisF`; `Tsil_copair`, `tvis_tsil`,
   `tsil_tvis`; `vis_step`, `vstep`, `Φ_louden` and `louden`, which splice every silent step
   whatever its kind and pass ✓ through; the `louden_*` lemmas, including `louden_done`;
   `louden_loud`, `louden_idem`.
+- Second visit (decision 9): `Tvis` and `TvisF` do not change. Everything that mentions `Tsil`
+  loses the kind type and has one silent case where it now has two: `Tsil_copair`, `tvis_tsil`,
+  `tsil_tvis`, `VisLTS_to_SilLTS`, `vis_step`, `vstep`, `Φ_louden`, `louden` and the `louden_*`
+  lemmas. No statement changes otherwise.
 - `louden` is a least fixpoint by transfinite iteration, so infinite silent branching is
   handled. Step 12 relies on this.
+- Compiles when: VisLTS builds.
 
 ### Step 6: [Traces.v](Traces.v) (done)
 
@@ -263,17 +282,22 @@ order to build it.
   `Tr_unfold` and `Tr_fold` with their pre-continuity; `Tr_ana` and its uniqueness.
 - `λ_Tvis_set`, `set_Tvis`, `Φ_traces`, `traces_at` and `traces` with ✓; `traces_at_mem` and
   `traces_at_coind` have the ✓ case.
+- Not affected by decision 9: it works on visible systems and mentions no silent step. It only
+  has to be rebuilt after step 5.
 
-### Step 7: [Refinement.v](Refinement.v) (done)
+### Step 7: [Refinement.v](Refinement.v) (done with kinds; second visit to do)
 
-- Written and compiled: `refines` as inclusion of `traces (louden α)` in `traces (louden β)`,
-  for systems over the same events and any two kind types (decision 8), with `refines_refl` and
+- Current state, compiled: `refines` as inclusion of `traces (louden α)` in `traces (louden β)`,
+  for systems over the same events and any two kind types, with `refines_refl` and
   `refines_trans`.
+- Second visit (decision 9): `α : SilLTS E Sα` and `β : SilLTS E Sβ`, with no kind types.
+- Compiles when: Refinement builds.
 
-### Step 8: [Simulation.v](Simulation.v) (done)
+### Step 8: [Simulation.v](Simulation.v) (done with kinds; second visit to do)
 
-- Written: the game `simF_` and the simulation `sim_`, `sim`, between systems over the same
-  events and any two kind types, as for `refines`. Silent steps of any kind count as silent.
+- Current state, compiled: the game `simF_` and the simulation `sim_`, `sim`, between systems
+  over the same events and any two kind types, as for `refines`. Silent steps of any kind count
+  as silent.
 - The ✓ clause: when α offers ✓ at `sα`, β must reach a state offering ✓ by silent steps,
   `exists sβ', β ⊢ sβ -ɛ*-> sβ' /\ β ⊢ sβ' -✓->`. This is the same latitude the visible clause
   gives β. Nothing is required afterwards, since nothing follows ✓. Requiring ✓ at `sβ` itself
@@ -281,41 +305,54 @@ order to build it.
 - `sim_sil_star`, `sim_div_divpres`, `sim_divpres`, `soundness_at`, and `soundness`: a
   simulation gives `refines`. The ✓ case of `soundness_at` follows α's silent path with
   `sim_sil_star` and uses the ✓ clause at the pair reached.
-- Still to do: rebuild `Simulation.vo`, which dates from 2026-10-28.
+- Second visit (decision 9): the kind types `Kα` and `Kβ` go, and a silent step is ɛ. The
+  game, the ✓ clause and the lemmas keep their statements.
+- Compiles when: Simulation builds.
 
-### Step 9: [TraceExamples.v](TraceExamples.v) (next)
+### Step 9: [TraceExamples.v](TraceExamples.v)
 
+- Not updated since 2026-10-28, and not listed in `_CoqProject`. It is updated once, after the
+  second visit, so it never sees the kinds.
 - Re-prove the examples with ✓ in the shapes. Their systems have no ✓ transitions, so their
   trace sets should not change.
 - Compiles when: the whole existing development builds again and the probes pass.
 
 ### Step 10: new file, sequences and observations (placeholder `Sequences.v`)
 
-- `expose α`: the visible system in which every step of α, silent or not, is an event. Its
-  `traces` are the label sequences of α. ✓ and ↺ pass through.
+- The conversion between a silent system over E and a visible system over `Sil E`, in both
+  directions. The carriers `Tsil E S` and `Tvis (Sil E) S` coincide, but the two records are
+  distinct, so each direction repackages the fields. Seen as a visible system, a silent system
+  has every step as an event, and its `traces` are its label sequences, in `Tr (Sil E)`. This
+  replaces `expose`.
 - Temporal operators on `Tr`: `ev` (`lfp`) and `alw` (`gfp`), "infinitely often" as
   `alw (ev P)`, suffixes, with unfolding and (co)induction principles.
-- `observe`, relating a sequence to a trace: a `gfp` over an inductive layer that skips
-  finitely many silent entries before a visible one; an infinite silent tail or ↺ gives ↺; ✓
-  gives ✓.
-- Bridge lemma: `traces (louden α)` is the set of observations of `traces (expose α)`. It uses
-  the `louden_*` lemmas and `traces_at_mem`/`traces_at_coind`; the direction from loudened
-  traces to sequences needs open decision 1. It can stay `Admitted` without blocking step 11.
+- `observe`, relating a sequence in `Tr (Sil E)` to a trace in `Tr E`: a `gfp` over an inductive
+  layer that skips finitely many ɛ entries before a visible one; an infinite silent tail or ↺
+  gives ↺; ✓ gives ✓.
+- Bridge lemma: for a silent system α, `traces (louden α)` is the set of observations of the
+  traces of α seen as a visible system. It uses the `louden_*` lemmas and
+  `traces_at_mem`/`traces_at_coind`; the direction from loudened traces to sequences needs open
+  decision 1. It can stay `Admitted` without blocking step 11.
 - Compiles when: the file builds (the bridge lemma may still be admitted).
 
 ### Step 11: new file, classed systems and fairness (placeholder `Fairness.v`)
 
-- Classed systems, following open decisions 3 and 4: the record, `serves`, `en`, the
-  well-formedness conditions, and the constructor from a system and a class map.
-- Entries (E, c, v) and the sequences of a classed system, as `traces` of its exposed system
-  paired with `en`.
+- Classed systems, following decision 10: a record with a visible system over `C * Sil L`,
+  `en : S -> set K` and the two conditions, parametrized by `serves : C -> K -> Prop`. How the
+  conditions treat the bottom state is fixed here.
+- The constructor from a system and a class map on its labels, for systems written by hand.
+- Forgetting classes: `snd` mapped over the events, then the conversion of step 10, giving a
+  silent system over L.
+- Entries (E, c, v) and the sequences of a classed system: its `traces` as a visible system,
+  with `en` of the state each step leaves paired into the event. This is a relabelling that
+  depends on the state.
 - `fair`: the sequence ends with ✓ or ↺, or every class is infinitely often served or not
   enabled, `forall k, alw (ev (ok_at k)) w`.
-- Fair traces: the observations of the fair sequences.
+- Fair traces: the observations of the fair sequences, with E and c dropped.
 - Refinement ⊑ as inclusion of fair traces, for classed systems with the same labels and any
   class types; reflexivity and transitivity.
 - Lemmas: fairness is closed under suffixes; with no classes every sequence is fair and the
-  fair traces are `traces (louden α)`.
+  fair traces are `traces (louden _)` of the system with its classes forgotten.
 - Compiles when: the file builds.
 
 ### Step 12: new file, the scheduler (placeholder `Sched.v`)
@@ -324,7 +361,8 @@ order to build it.
 - `Sched K`: states `K -> nat`; a step labelled (E, c, E′) requires a smaller deadline for
   every class in E and E′ that c does not serve.
 - `Fair`: the classed system run in step with `Sched`, started from every deadline function,
-  with ✓ as in the system and no classes. The `trans_pc` obligation.
+  with ✓ as in the system. It is a silent system over L: an event `(c, x)` keeps only `x`. The
+  `trans_pc` obligation.
 - Realization theorem, in two parts:
   - the sequences of `Fair α`, with deadlines forgotten, are the fair sequences of α.
     Soundness: an unfair sequence would make a deadline decrease forever. Completeness: take as
@@ -338,7 +376,6 @@ order to build it.
 
 ### Step 13: [Sig.v](Sig.v)
 
-- Requires step 2.
 - Restore the label section of the version before commit 9f3c175 (decision 6): events of A ⊸ B
   as `[A && B]`, `projL := Prod.p1 + Prod.p1` and `projR := Prod.p2 + Prod.p2`,
   `destruct_lolli_event` with its six cases, the lemmas `projL_ProjR_eq` and `projL_projR_eps`,
@@ -353,23 +390,28 @@ order to build it.
 
 ### Step 14: new file, label composition
 
-- The synchronize-and-hide table of the drafts on `[A && B]`, following open decision 8, with
-  silent kinds propagating through the exception structure. In `ExcBase` this is a morphism into
-  the object (kinds of the composite, `[A && C]`).
-- A composite step serves the class of the component that initiates it. Lemma: at most one
-  component does, and a step that serves a class is silent or has a one-sided Own label
-  (plan §1).
+- The synchronize-and-hide table of the drafts on `[A && B]`, following open decision 8: two
+  labels with the same B move give an element of `Sil [A && C]`, which is ɛ when the B move was
+  all there was.
+- On classed events (open decision 4): two steps synchronize on the B move alone. Their class
+  components are not compared, since they belong to different class types. The composite step
+  carries the class of whichever of the two has one, as a class of K_σ + K_τ.
+- Lemma: at most one of the two has a class, and a step that carries a class is silent or has a
+  one-sided Own label (plan §1).
 
 ### Step 15: new file, protocols and composition
 
 - Protocols: a record bundling the state type, its order, the class type K_σ, and a classed
-  system over `[A && B]` (steps 11 and 13). Well-formedness: classes only on own moves. Nothing
-  requires a protocol to accept a move (decision 7).
+  system over `[A && B]` (steps 11 and 13), so its events are `option K_σ * Sil [A && B]`.
+  Well-formedness: a class only on an Own label or on ɛ. Nothing requires a protocol to accept a
+  move (decision 7).
 - Composition: pairs of states, classes K_σ + K_τ, the three kinds of steps, `en` as the sum, ✓
   when both sides offer it, no idle steps. A class of one side stays enabled when the other side
   refuses its move.
 - The identity: one state, relays only, no classes.
-- Lemmas: the identity is neutral and composition is associative, up to renaming of classes.
+- Lemmas: the composite is a protocol, that is, the conditions of decision 10 and the
+  well-formedness above are preserved; the identity is neutral and composition is associative,
+  up to renaming of classes.
 
 ### Step 16: new file, the composition lemma
 
@@ -420,22 +462,30 @@ order to build it.
 
 ## `_CoqProject` order after the pass
 
-Exception, SilEvents, Sig, LCoalg, SilLTS, VisLTS, Traces, Refinement, Simulation,
-TraceExamples, sequences and observations, classed systems and fairness, the scheduler, label
-composition, protocols and composition, the composition lemma, live protocols, copycats and
-atomic specifications, examples and embeddings.
+SilEvents, Sig, LCoalg, SilLTS, VisLTS, Traces, Refinement, Simulation, TraceExamples, sequences
+and observations, classed systems and fairness, the scheduler, label composition, protocols and
+composition, the composition lemma, live protocols, copycats and atomic specifications, examples
+and embeddings.
+
+Today the comobj entries are SilEvents, Exception, Sig, LCoalg, SilLTS, VisLTS, Traces,
+Refinement and Simulation. Exception.v can stay where it is: nothing after it will import it.
 
 ## Risks
 
-- Step 9 touches the last existing file that uses `Tvis` or `Tr`, TraceExamples, and the build
-  stays broken until it is done.
+- The second visit (steps 4, 5, 7 and 8) reopens finished files. It removes cases and changes no
+  statement, but every proof that takes a silent label apart has to be touched again.
+- Step 9 touches the last existing file that uses `Tvis` or `Tr`, TraceExamples.
 - The bridge lemma (step 10) relates a transfinite least fixpoint (`louden`) to sequences, and
   may be the hardest proof before step 12. It can stay admitted without blocking steps 11
   and 12.
 - The realization theorem (step 12) is the link between the two layers. Until it is proven,
   refinement as inclusion of fair traces and `refines` on `Fair` are two different notions.
 - Deadline states (open decision 2) must fit the typeclass discipline.
-- The encoding of classed systems (open decision 3) decides what steps 11, 12, 14 and 15 state.
+- The conversion between silent systems over E and visible systems over `Sil E` (step 10) sits
+  under every later step. The carriers coincide but the records do not, so it has to be checked
+  that the typeclass instances found for one are found for the other.
+- Pairing `en` into the events (step 11) is a relabelling that depends on the state. Its
+  pre-continuity has to be checked for state spaces that are not flat.
 - The composition lemma (step 16) is the main proof of layer 1. Everything about composition
   being a congruence depends on it.
 - `Fair σ` is not live, and `Fair σ ; Fair τ` is not `Fair (σ ; τ)`. `Fair` must be applied
