@@ -27,9 +27,9 @@ Module SilentEventsBase <: Category.
   Definition m : t -> t -> Type :=
       fun A => fun B => A -> Sil B.
 
-  Program Definition id (A : t) : m A A := fun ev => 'ev.
+  Definition id (A : t) : m A A := fun ev => 'ev.
 
-  Program Definition compose {A B C : t} (g : m B C) (f : m A B)  :=
+  Definition compose {A B C : t} (g : m B C) (f : m A B)  :=
     fun ev =>
       match f ev with
       | 'ev' => g ev'
@@ -266,7 +266,6 @@ Module SilEvents <: BicartesianCategory.
       Proof.
         intros. unfold fmap, ext, compose, SET.compose. extensionality ev.
         destruct ev as [a | ]; try reflexivity.
-        destruct (f a) as [b | ]; reflexivity.
       Qed.
 
       Include FunctorTheory SilentEventsBase SET.
