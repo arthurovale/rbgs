@@ -9,7 +9,7 @@ Require Import structures.DCPOExtra.
 Require Export structures.DCPOSLs.
 
 Require Import Stdlib.Lists.List.
-Import ListNotations.
+Export ListNotations.
 
 Require Export comobj.SilEvents.
 Import SilEvents.

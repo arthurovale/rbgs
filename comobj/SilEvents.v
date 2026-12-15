@@ -11,18 +11,18 @@ Require Import Stdlib.Logic.FunctionalExtensionality.
 (** ** First, we model silence by implicitly considering epsilon moves
   this is nicely achieved by using the lift monad *)
 
+Inductive Sil (T : Type) : Type :=
+| vis (x : T)
+| ɛ.
+Arguments vis {T} x.
+Arguments ɛ {T}.
+
+Notation "⇑ A" := (Sil A) (at level 35).
+Notation "' x" := (vis x) (at level 9, x at next level).
+
 Module SilentEventsBase <: Category.
 
   Definition t : Type := Type.
-
-  Inductive Sil (T : Type) : Type :=
-  | vis (x : T)
-  | ɛ.
-  Arguments vis {T} x.
-  Arguments ɛ {T}.
-
-  Notation "⇑ A" := (Sil A) (at level 35).
-  Notation "' x" := (vis x) (at level 9, x at next level).
 
   Definition m : t -> t -> Type :=
       fun A => fun B => A -> Sil B.

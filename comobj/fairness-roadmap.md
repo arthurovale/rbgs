@@ -1,10 +1,10 @@
 # Fairness: Rocq roadmap
 
-Status (2026-12-14): the files up to [Simulation.v](Simulation.v) have ✓ and silent kinds, and
-`make` reports `comobj/Simulation.vo` as up to date. Decision 9, taken today, removes the silent
-kinds from the transition systems again. So [SilLTS.v](SilLTS.v), [VisLTS.v](VisLTS.v),
-[Refinement.v](Refinement.v) and [Simulation.v](Simulation.v) need a second visit, which only
-removes cases (steps 4, 5, 7 and 8 below). None of it has been done. [LCoalg.v](LCoalg.v) and
+Status (2026-12-15): decision 9 removes the silent kinds from the transition systems, in a
+second visit to [SilLTS.v](SilLTS.v), [VisLTS.v](VisLTS.v), [Refinement.v](Refinement.v) and
+[Simulation.v](Simulation.v) (steps 4, 5, 7 and 8 below). SilLTS is done, in commit ccebad9, and
+`make` reports `comobj/SilLTS.vo` as up to date. VisLTS is in progress, with uncommitted
+changes. Refinement and Simulation still have kinds. [LCoalg.v](LCoalg.v) and
 [Traces.v](Traces.v) are not affected, and [Exception.v](Exception.v) is no longer needed.
 [TraceExamples.v](TraceExamples.v) (step 9) has not been updated since 2026-10-28.
 
@@ -17,7 +17,9 @@ required to accept anything; being live is a property, with its own step 17); 20
 decision 8 (`refines` relates systems with different kind types); 2026-12-14, decision 9 (the
 transition systems have no kinds, and a system with classes is a visible system whose events
 carry them; this supersedes decisions 1, 2 and 8) and decision 10 (the class is recorded on
-each step and `en` is part of the record; formerly open decision 3).
+each step and `en` is part of the record; formerly open decision 3); 2026-12-15, decision 11
+(the labels are the full product, with forks and joins; this supersedes decision 6 and settles
+open decisions 4, 8 and 10).
 
 This file is the companion to the plan, which describes the design; this file says in which
 order to build it.
@@ -40,9 +42,9 @@ order to build it.
 - The transition systems know nothing about classes (decision 9). `SilLTS E` has one silent
   step, `VisLTS E` has none, and `louden`, `traces`, `refines` and the simulation are stated for
   an arbitrary event type.
-- A system with classes is a visible system whose events carry them: a class, or none, together
+- A system with classes is a visible system whose events carry them: a set of classes, together
   with a visible label or ɛ. Whether a step is silent is read off its event, and a silent step
-  keeps its class.
+  keeps its classes.
 - [SilEvents.v](SilEvents.v) is the label category of silent systems, as it was before the
   exception type. No file of the pass needs [Exception.v](Exception.v).
 - Steps 3 to 12 work at the level of communicating objects: a single label set and a coalgebra,
@@ -120,17 +122,10 @@ order to build it.
      the way to prove refinement, and the deferred track (its `Fair` is now step 12).
    - ✓ has a single source: it is a transition of the coalgebra, present exactly at the states
      at rest. The earlier "run that stops by choice" is gone.
-6. No mixed pairs (2026-12-11, plan §1).
-   - The labels of σ : A ⊸ B are the drafts' [A & B]: one-sided events and same-sign pairs.
-     Joins (A⁺×B⁻) and all-own pairs (A⁻×B⁺) are excluded, so every pair is a relay and every
-     own visible move is one-sided.
-   - In Rocq the label set is `[A && B]`, the flattened product signature
-     (A⁻ && B⁻) + (A⁺ && B⁺), in which a mixed pair cannot be written. This is what
-     [Sig.v](Sig.v) had before commit 9f3c175 (2026-11-27), which replaced it by the full
-     product `[A] && [B]`. Step 13 restores it.
-   - Consequences: a step has at most one initiator and serves at most one class; a classed
-     composite step is silent or has a one-sided Own label; the synchronous replication example
-     is gone; the IOA embedding of shared outputs changes (step 19).
+6. Superseded by decision 11 (2026-12-15). From 2026-12-11 the labels of σ : A ⊸ B were the
+   drafts' [A & B], one-sided events and relays only. In Rocq that is `[A && B]`, the flattened
+   product signature (A⁻ && B⁻) + (A⁺ && B⁺), which [Sig.v](Sig.v) had before commit 9f3c175
+   (2026-11-27) and which step 13 was going to restore.
 7. Acceptance is a property, not a requirement (2026-12-11, plan §3 and §7).
    - A protocol may refuse a move of a neighbour. An owed move that is refused forever makes
      the run unfair, so the run is discarded. There are no dead states, no reserved class and no
@@ -186,6 +181,24 @@ order to build it.
       not depend on open decision 4.
     - Set aside: a dead state in place of `en`, and a class map in place of the class on each
       step (plan §16).
+11. The labels of a protocol are the full product (2026-12-15, plan §1, §4 and §10).
+    - The labels of σ : A ⊸ B are the one-sided events and all pairs: relays (a⁻, b⁻) and
+      (a⁺, b⁺), forks (a⁻, b⁺) and joins (a⁺, b⁻). In Rocq this is `[A] && [B]`, which
+      [Sig.v](Sig.v) has today, so step 13 no longer changes the label set.
+    - Label composition is the plain table on the product, with no argument about signs. This
+      settles open decision 8.
+    - A step carries a set of classes: the class component C of decisions 9 and 10 is `set K`,
+      with `serves c k := c k`. A composite step carries the classes of both steps. This
+      settles open decision 4.
+    - The label of a composite step does not say who initiates, so no well-formedness condition
+      ties classes to labels. What remains is decision 10's condition that every class on a
+      step is enabled.
+    - Negation is a morphism: `n_A : A ⊸ A^⊥`, made of forks and joins, with `n_A ; n_{A^⊥}`
+      the identity. It is not live.
+    - The protocols without forks and joins, with at most one class on a step and only on own
+      or silent steps, are a sub-class closed under composition (plan §1). Whether it is defined
+      in Rocq is open decision 12.
+    - This supersedes decision 6 and settles open decision 10.
 
 ### Still open
 
@@ -199,26 +212,22 @@ order to build it.
    a deadline function K → ℕ, and deadlines are discrete, so the pair needs a pointed
    construction that fits the typeclass discipline. Settle it before step 12.
 3. Settled on 2026-12-14: see decision 10.
-4. One class per step, or a set (plan §15). The roadmap assumes at most one, `option K`. Since
-   decisions 9 and 10 it concerns only the events of protocols and their composition, so it
-   can wait until step 14.
+4. Settled on 2026-12-15: a set (decision 11).
 5. Settled on 2026-12-13 (decision 8), and moot since decision 9. The numbers of the other open
    decisions are kept.
 6. How an explicit ↺ transition of one component composes (plan §15). Settle it before step 15.
 7. Whether class sets are required to be countable (plan §15). Only step 17 needs it.
-8. How composition is defined on `[A && B]` (plan §15). The drafts give two routes in
-   `Untitled.txt`: Approach I defines composition once on signatures and transports it, and
-   Approach II uses windowed label objects. A third is to embed `[A && B]` into the full product
-   `[A] && [B]`, compose there with the plain table, and show that the result has no mixed pair
-   (polarity coherence). Settle it before step 14.
+8. Settled on 2026-12-15: the plain table on the product (decision 11).
 9. The exact form of the second condition of `live` (plan §7, §15). It is a game: the protocol
    must be able to keep its run fair whatever its neighbours do. Candidates: a strategy for the
    protocol's own moves; or a restriction of its own moves together with a progress measure that
    inputs cannot increase. Settle it before step 17.
-10. Whether mixed pairs come back as a larger model, with the protocols over `[A && B]` as a
-    sub-class closed under composition (plan §15). Not decided. If they do, Sig.v keeps the
-    full product and step 13 changes, open decision 8 is settled by composing on the product,
-    and open decision 4 is settled in favour of a set.
+10. Settled on 2026-12-15: forks and joins are part of the model (decision 11).
+11. Whether protocols written by hand are restricted: a class only on moves the protocol
+    initiates, and at most one class on a step (plan §15). Settle it before step 15.
+12. Whether the sub-class without forks and joins is defined in Rocq, with the label set
+    `[A && B]` and its inclusion into `[A] && [B]` (decision 11). It is needed only if results
+    are wanted for that sub-class.
 
 ## The pass
 
@@ -245,22 +254,15 @@ order to build it.
 
 - It is generic in the label category and the bifunctor, and needed no change.
 
-### Step 4: [SilLTS.v](SilLTS.v) (done with kinds; second visit to do)
+### Step 4: [SilLTS.v](SilLTS.v) (done)
 
-- Current state, compiled: `Tsil (K, E) S` with transitions labelled by `Exc (option K) E` and
-  the ✓ summand; `Tsil_map` and `TsilF` over `ExcBase`; the notations ɛ[∅], ɛ[k], `'x`, ✓ and ↺;
-  `sil_star`, `sil_plus`, `diverges` and `sil_loop`; and, added on 2026-12-13,
-  `sil_star_preorder`, `sil_star_step` and `sil_plus_trans`.
-- Second visit (decision 9):
-  - `Tsil E S := lift (unit + Sil E * S)`, importing SilEvents in place of Exception;
-  - `Tsil_map` and `TsilF` over `SilEvents`, and `SilLTS` as `LCoalg SilEvents TsilF`;
-  - one silent step, ɛ, where there are now ɛ[∅] and ɛ[k]. ✓, ↺ and `'x` stay;
-  - `sil_star`, `sil_plus`, `diverges`, `sil_loop` and the lemmas keep their statements, with E
-    in place of (K, E).
-- The version at commit 6b5b39a has these definitions without ✓, and can serve as a reference.
-- Compiles when: SilLTS builds.
+- Written and compiled, with the second visit of decision 9 done in commit ccebad9:
+  `Tsil E S := lift (unit + Sil E * S)`, with transitions labelled by a visible event `'x` or
+  by ɛ, and the ✓ summand; `Tsil_map` and `TsilF` over `SilEvents`, and `SilLTS` as
+  `LCoalg SilEvents TsilF`; the notations for ✓ and ↺; `sil_star`, `sil_plus`, `diverges` and
+  `sil_loop`; `sil_star_preorder`, `sil_star_step` and `sil_plus_trans`.
 
-### Step 5: [VisLTS.v](VisLTS.v) (done with kinds; second visit to do)
+### Step 5: [VisLTS.v](VisLTS.v) (done with kinds; second visit in progress)
 
 - Current state, compiled: `Tvis E S` with the ✓ summand; `TvisF`; `Tsil_copair`, `tvis_tsil`,
   `tsil_tvis`; `vis_step`, `vstep`, `Φ_louden` and `louden`, which splice every silent step
@@ -376,42 +378,41 @@ order to build it.
 
 ### Step 13: [Sig.v](Sig.v)
 
-- Restore the label section of the version before commit 9f3c175 (decision 6): events of A ⊸ B
-  as `[A && B]`, `projL := Prod.p1 + Prod.p1` and `projR := Prod.p2 + Prod.p2`,
-  `destruct_lolli_event` with its six cases, the lemmas `projL_ProjR_eq` and `projL_projR_eps`,
-  and the `unfold_proj*` tactics.
-  - It is not a plain checkout of the old file: that version says `SilentEvents`, which is now
-    `SilEvents`. With that renaming applied, the old file differs from the current one only in
-    this section and one removed comment. `SilEvents.v` itself has only changed by the renaming
-    since.
-  - Nothing imports Sig.v today, so nothing else is affected.
-- The Own / Relay / Env classifier on `[A && B]`: Own is A⁻ and B⁺, Relay is the pairs, Env is
-  A⁺ and B⁻.
+- The label set stays `[A] && [B]` (decision 11). `projL`, `projR`, `destruct_lolli_event`, the
+  lemmas `projL_ProjR_eq` and `projL_projR_eps`, and the `unfold_proj*` tactics are used as they
+  are. Nothing imports Sig.v today.
+- A classifier of labels by kind: one-sided Own (A⁻, B⁺), one-sided Env (A⁺, B⁻), relay, fork
+  and join. It describes protocols written by hand; for a composite the label does not say who
+  initiates (plan §4).
+- Optional (open decision 12): the label set `[A && B]` of the version before commit 9f3c175,
+  with its inclusion into `[A] && [B]`.
 
 ### Step 14: new file, label composition
 
-- The synchronize-and-hide table of the drafts on `[A && B]`, following open decision 8: two
-  labels with the same B move give an element of `Sil [A && C]`, which is ɛ when the B move was
-  all there was.
-- On classed events (open decision 4): two steps synchronize on the B move alone. Their class
-  components are not compared, since they belong to different class types. The composite step
-  carries the class of whichever of the two has one, as a class of K_σ + K_τ.
-- Lemma: at most one of the two has a class, and a step that carries a class is silent or has a
-  one-sided Own label (plan §1).
+- The synchronize-and-hide table on the product (decision 11): two labels with the same B move
+  give an element of `Sil ([A] && [C])`, made of the A part of the first and the C part of the
+  second, which is ɛ when the B move was all there was.
+- On classed events: two steps synchronize on the B move alone. Their class components are not
+  compared, since they belong to different class types. The composite step carries the classes
+  of both, as a set over K_σ + K_τ.
+- Optional (open decision 12): labels of `[A && B]` and `[B && C]` compose to a label of
+  `[A && C]`.
 
 ### Step 15: new file, protocols and composition
 
 - Protocols: a record bundling the state type, its order, the class type K_σ, and a classed
-  system over `[A && B]` (steps 11 and 13), so its events are `option K_σ * Sil [A && B]`.
-  Well-formedness: a class only on an Own label or on ɛ. Nothing requires a protocol to accept a
-  move (decision 7).
+  system over `[A] && [B]` (steps 11 and 13), so its events are `set K_σ * Sil ([A] && [B])`.
+  There is no well-formedness condition beyond decision 10 (see open decision 11). Nothing
+  requires a protocol to accept a move (decision 7).
 - Composition: pairs of states, classes K_σ + K_τ, the three kinds of steps, `en` as the sum, ✓
   when both sides offer it, no idle steps. A class of one side stays enabled when the other side
   refuses its move.
 - The identity: one state, relays only, no classes.
-- Lemmas: the composite is a protocol, that is, the conditions of decision 10 and the
-  well-formedness above are preserved; the identity is neutral and composition is associative,
-  up to renaming of classes.
+- The negation `n_A : A ⊸ A^⊥`: one state, a fork for each A⁻ event, a join for each A⁺ event,
+  no classes.
+- Lemmas: the composite is a protocol, that is, the conditions of decision 10 are preserved;
+  the identity is neutral and composition is associative, up to renaming of classes;
+  `n_A ; n_{A^⊥}` is the identity.
 
 ### Step 16: new file, the composition lemma
 
@@ -423,11 +424,13 @@ order to build it.
 
 ### Step 17: new file, live protocols
 
-- `accepts`: a state accepts a neighbour's move by a one-sided step or by a relay.
+- `accepts`: a state accepts a neighbour's move by a one-sided step or by a relay. Taking it
+  only in a join does not count.
 - `live`, following open decision 9: every reachable state accepts every move of a neighbour,
   and from every reachable state the protocol can keep its run fair whatever its neighbours do.
-- A protocol that never refuses is live (open decision 7).
+- A protocol written by hand that never refuses is live (open decision 7).
 - The identity is live, and live protocols are closed under composition.
+- `n_A` is not live.
 - A live protocol is free of magic: every finite run extends to a fair one.
 - Optional: a protocol that refuses a move has the same fair traces in every context as one
   that accepts it and can never be at rest afterwards (plan §3).
@@ -447,8 +450,8 @@ order to build it.
 - Identity, V ; C_fair.
 - The IOA embedding (α″ with the dual signature on its source), and agreement with IOA fair
   behaviours for input-enabled automata, with ✓ and ↺ forgotten. A shared output is a one-sided
-  move that composition hides; keeping it visible, by a relay on the receiver's side, is still
-  to be worked out (plan §12).
+  move that composition hides. One that stays visible is a fork of its sender; the details are
+  still to be worked out (plan §12).
 - The live linearizability paper's model: each layer's classes are its agents; its traces are
   obtained from fair traces by Funcdiv, which adds ÷_α to each call left pending; the embedding
   commutes with composition.
@@ -495,5 +498,8 @@ Refinement and Simulation. Exception.v can stay where it is: nothing after it wi
   enabled classes it may also need countability (open decision 7).
 - Vacuous refinements are excluded by a hypothesis, not by the model. A theorem that concludes
   something about an implementation from I ⊑ S must assume that I is live.
-- Without all-own pairs, an IOA output that the partner consumes and that stays visible outside
-  is no longer one step of its sender. The embedding of step 19 has to be reworked.
+- With forks and joins a label does not say who initiates (decision 11). A lemma that reads
+  ownership off a label holds for protocols written by hand, or for the sub-class without forks
+  and joins, and not for composites in general.
+- Events contain a set of classes and are compared with `eq`, so equal sets have to be equal as
+  terms. Set extensionality is already used in `structures/DCPOCDLs.v`.

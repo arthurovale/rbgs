@@ -22,11 +22,11 @@ Require Import comobj.SilLTS.
 
 Local Open Scope em_scope.
 
+Local Abbreviation id := (fun x => x).
+
 (** * The Loudening Operator *)
 
 Open Scope tsil_scope.
-
-Local Abbreviation id := (fun x => x).
 
 (** ** Behaviour Objects *)
 
@@ -54,61 +54,58 @@ Section TVIS.
       Finitary (R := lce (P := Tvis E S)) := lift_finitary.
   End TVIS_DCPO.
 
-  (** Note that [Tsil E S] ≅ [TVis E S] ⊕ (⊕_k [lift S]) ⊕ [lift S].
+  (** Note that [Tsil E S] ≅ [TVis E S] ⊕ [lift S].
     As a result, [TSil] supports a copairing operation. *)
-  Definition Tsil_copair {K X} (fl : Tvis E S -> X) (fr : S -> X) : (Tsil (K, E) S -> X) :=
+  Definition Tsil_copair {X} (fl : Tvis E S -> X) (fr : S -> X) : (Tsil E S -> X) :=
     fun t =>
       match t with
       | ↺ => fl ↺
       | ✓ => fl ✓
       | -'e-> s => fl (-e-> s)
-      | -ɛ[k]-> s => fr s
-      | -ɛ[∅]-> s => fr s
+      | -ɛ-> s => fr s
       end.
 
   (** The copairing is monotone in its silent branch, pointwise. *)
-  Lemma Tsil_copair_mon_r {K X} {RX : relation X} `{!PartialOrder RX}
+  Lemma Tsil_copair_mon_r {X} {RX : relation X} `{!PartialOrder RX}
       (fl : Tvis E S -> X) (fr fr' : S -> X) :
-    (forall c, RX (fr c) (fr' c)) ->
-    forall t, RX (Tsil_copair fl fr t) (Tsil_copair (K := K) fl fr' t).
+    (forall s, RX (fr s) (fr' s)) ->
+    forall t, RX (Tsil_copair fl fr t) (Tsil_copair fl fr' t).
   Proof.
-    intros Hfr [| [[] | [[e | [c| ]] s]]]; try reflexivity; apply Hfr.
+    intros Hfr [ | [[] | [[e | ] s]]]; try reflexivity; apply Hfr.
   Qed.
 
-  Lemma Tsil_copair_mon {K : Type} {X} {RX : relation X} `{!PartialOrder RX}
+  Lemma Tsil_copair_mon {X} {RX : relation X} `{!PartialOrder RX}
       (fl : Tvis E S -> X) (fr : S -> X)
       (Hl : Monotonic fl (pref ++> RX)) (Hr : Monotonic fr (pref ++> RX))
       (Hglue : RX (fl ↺) (fr bot)) :
-    Monotonic (Tsil_copair (K := K) fl fr) (pref ++> RX).
+    Monotonic (Tsil_copair fl fr) (pref ++> RX).
   Proof.
     intros t u Htu. inversion Htu as [? | x y Hxy]; subst.
-    - destruct u as [| [[] | [[e | [c| ]] s]]]; cbn.
+    - destruct u as [| [[] | [[e | ] s]]]; cbn.
       + reflexivity.
       + apply Hl. constructor.
       + apply Hl. constructor.
-      + transitivity (fr bot); [exact Hglue |]. apply Hr. apply bot_lb.
       + transitivity (fr bot); [exact Hglue |]. apply Hr. apply bot_lb.
     - destruct Hxy as [[] [] _ | [a s] [a' s'] [Ha Hs]]; cbn in *.
       + reflexivity.
-      + subst a'. destruct a as [e | [c |]].
+      + subst a'. destruct a as [e | ].
         * apply Hl. constructor. constructor. split; [reflexivity | exact Hs].
-        * apply Hr. exact Hs.
         * apply Hr. exact Hs.
   Qed.
 
-  Global Instance Tsil_copair_strict {K X} {RX : relation X} `{!PartialOrder RX} `{!Pointed RX}
+  Global Instance Tsil_copair_strict {X} {RX : relation X} `{!PartialOrder RX} `{!Pointed RX}
       (fl : Tvis E S -> X) (fr : S -> X) `{!Strict (RA := pref) (RB := RX) fl} :
-    Strict (RA := pref) (RB := RX) (Tsil_copair (K := K) fl fr).
+    Strict (RA := pref) (RB := RX) (Tsil_copair fl fr).
   Proof.
     unfold Strict. rewrite Tsil_ppo_bot_eq. change (fl ↺ = bot).
     rewrite <- Tvis_ppo_bot_eq. apply strict_bot.
   Qed.
 
-  Lemma Tsil_copair_pc {K : Type} {X} {RX : relation X} `{!PartialOrder RX} `{!Pointed RX}
+  Lemma Tsil_copair_pc {X} {RX : relation X} `{!PartialOrder RX} `{!Pointed RX}
       (fl : Tvis E S -> X) (fr : S -> X)
       `{!PreContinuous (RA := pref) (RB := RX) fl} (Hr : Monotonic fr (pref ++> RX))
       (Hglue : RX (fl ↺) (fr bot)) :
-    PreContinuous (RA := pref) (RB := RX) (Tsil_copair (K := K) fl fr).
+    PreContinuous (RA := pref) (RB := RX) (Tsil_copair fl fr).
   Proof.
     split.
     - apply Tsil_copair_mon; [exact (pc_mon (f := fl)) | exact Hr | exact Hglue].
@@ -117,7 +114,7 @@ Section TVIS.
 
   (** By the same isomorphism above, [Tvis] injects into [Tsil] by a map
     isomorphic to the left coprojection. *)
-  Definition tvis_tsil {K} (t : Tvis E S) : Tsil (K, E) S :=
+  Definition tvis_tsil (t : Tvis E S) : Tsil E S :=
     match t with
     | ↺ => ↺
     | -e-> c => -'e-> c
@@ -125,22 +122,22 @@ Section TVIS.
     end.
 
   (** the injection [tvis_tsil] has a retract forming and embedding-projection pair *)
-  Definition tsil_tvis {K} : Tsil (K, E) S -> Tvis E S :=
-    Tsil_copair (fun x => x) (fun x => ↺).
+  Definition tsil_tvis : Tsil E S -> Tvis E S :=
+    Tsil_copair id (fun x => ↺).
 
-  Lemma tvis_tsil_retract {K} : tvis_tsil (K := K) ;; tsil_tvis = id.
+  Lemma tvis_tsil_retract : tvis_tsil ;; tsil_tvis = id.
   Proof.
     apply functional_extensionality. intros [ | [[] | [e s]]]; reflexivity.
   Qed.
 
-  Lemma tvis_tsil_proj {K} (t : Tsil (K, E) S) : pref ((tsil_tvis ;; tvis_tsil) t) t.
+  Lemma tvis_tsil_proj (t : Tsil E S) : pref ((tsil_tvis ;; tvis_tsil) t) t.
   Proof.
-    destruct t as [| [[] | [[e | [c| ]] s]]]; cbn; try reflexivity; try constructor.
+    destruct t as [| [[] | [[e | ] s]]]; cbn; try reflexivity; try constructor.
   Qed.
 
   (** Both maps of the embedding-projection pair are pre-continuous *)
 
-  Lemma tvis_tsil_mon {K} : Monotonic (tvis_tsil (K := K)) (pref ++> pref).
+  Lemma tvis_tsil_mon : Monotonic tvis_tsil (pref ++> pref).
   Proof.
     intros t u H. inversion H; subst; cbn; [constructor |];
     destruct x as [[] | [e s]], y as [[] | [e' s']]; inversion H0; cbn in *; subst.
@@ -148,47 +145,47 @@ Section TVIS.
     - inversion H3; cbn in *; subst. constructor. right. split. reflexivity. assumption.
   Qed.
 
-  Lemma tsil_tvis_mon {K} : Monotonic (tsil_tvis (K := K)) (pref ++> pref).
+  Lemma tsil_tvis_mon : Monotonic tsil_tvis (pref ++> pref).
   Proof.
     intros t u H. inversion H; subst; cbn; [constructor |].
-    destruct x as [[] | [[e | [c| ]] s]], y as [[] | [[e' | [c'| ]] s']]; inversion H0; cbn in *; subst;
+    destruct x as [[] | [[e | ] s]], y as [[] | [[e' | ] s']]; inversion H0; cbn in *; subst;
     inversion H3; cbn in *; subst; try discriminate; try reflexivity.
     inversion H1; subst. constructor. right; split; [reflexivity | assumption].
   Qed.
 
-  Lemma tvis_tsil_strict {K} : Strict (RA := pref) (RB := pref) (tvis_tsil (K := K)).
+  Lemma tvis_tsil_strict : Strict (RA := pref) (RB := pref) tvis_tsil.
   Proof.
     unfold Strict. rewrite Tvis_ppo_bot_eq, Tsil_ppo_bot_eq. reflexivity.
   Qed.
 
-  Lemma tsil_tvis_strict {K} : Strict (RA := pref) (RB := pref) (tsil_tvis (K := K)).
+  Lemma tsil_tvis_strict : Strict (RA := pref) (RB := pref) tsil_tvis.
   Proof.
     unfold Strict. rewrite Tsil_ppo_bot_eq, Tvis_ppo_bot_eq. reflexivity.
   Qed.
 
-  Global Instance tvis_tsil_pc {K} : PreContinuous (RA := pref) (RB := pref) (tvis_tsil (K := K)) :=
+  Global Instance tvis_tsil_pc : PreContinuous (RA := pref) (RB := pref) tvis_tsil :=
     {| pc_mon := tvis_tsil_mon; pc_strict := tvis_tsil_strict |}.
 
-  Global Instance tsil_tvis_pc {K} : PreContinuous (RA := pref) (RB := pref) (tsil_tvis (K := K)) :=
+  Global Instance tsil_tvis_pc : PreContinuous (RA := pref) (RB := pref) tsil_tvis :=
     {| pc_mon := tsil_tvis_mon; pc_strict := tsil_tvis_strict |}.
 
   Section TVIS_SC.
     Context {Sdc : DirectedComplete (R := pref (P := S))} `{!Finitary (R := pref (P := S))}.
     Local Existing Instance Tvis_dcpo.
 
-    Lemma Tsil_copair_sc {K : Type} {X} `{DCPO X}
+    Lemma Tsil_copair_sc {X} `{DCPO X}
         (fl : Tvis E S -> X) (fr : S -> X)
         `{!PreContinuous (RA := pref) (RB := lce) fl} (Hr : Monotonic fr (pref ++> lce))
         (Hglue : lce (fl ↺) (fr bot)) :
-      ScottContinuous true ((Tsil_copair (K := K)) fl fr).
+      ScottContinuous true (Tsil_copair fl fr).
     Proof.
       exact (finitary_sc (Tsil_copair fl fr) (Hf := Tsil_copair_pc fl fr Hr Hglue)).
     Qed.
 
-    Global Instance tvis_tsil_sc {K} : ScottContinuous true (tvis_tsil (K := K)) :=
+    Global Instance tvis_tsil_sc : ScottContinuous true tvis_tsil :=
       finitary_sc tvis_tsil (Hf := tvis_tsil_pc).
 
-    Global Instance tsil_tvis_sc {K} : ScottContinuous true (tsil_tvis (K := K)) :=
+    Global Instance tsil_tvis_sc : ScottContinuous true tsil_tvis :=
       finitary_sc tsil_tvis (Hf := tsil_tvis_pc).
   End TVIS_SC.
 End TVIS.
@@ -269,7 +266,7 @@ Global Instance T_finitary {E S} `{DCPO S} `{!Finitary (R := lce (P := S))} :
 
 Abbreviation VisLTS := VisLTS.lcoalg.
 
-Program Definition VisLTS_to_SilLTS {K} {E S} {Spp : PPoset S} (α : VisLTS E S) : SilLTS (K, E) S :=
+Program Definition VisLTS_to_SilLTS {E S} {Spp : PPoset S} (α : VisLTS E S) : SilLTS E S :=
   {|
     SilLTS.trans := VisLTS.trans α ;; convex_map tvis_tsil;
     SilLTS.init := VisLTS.init α
@@ -282,7 +279,7 @@ Next Obligation.
     etransitivity; [exact (f_equal (convex_map tvis_tsil) (strict_bot (f := VisLTS.trans α))) |].
     unfold convex_map.
     etransitivity; [exact (em_ext_bot _) |]. lazy beta.
-    pose proof (strict_bot (f := tvis_tsil (K := K) (E := E) (S := S))) as Hs.
+    pose proof (strict_bot (f := tvis_tsil (E := E) (S := S))) as Hs.
     etransitivity; [exact (f_equal {{-}} Hs) |].
     exact em_emb_bot.
 Qed.
@@ -297,15 +294,15 @@ Definition vis_div {E} : VisLTS E (lift unit eq) :=
 (** A loud communicating object is one that has no silent transitions.
   This is nicely defined as a communicating object that factors through
   the retraction [tvis_tsil]. *)
-Definition loud {K E S} {Spp : PPoset S} (α : SilLTS (K, E) S) (α_vis : VisLTS E S) :=
+Definition loud {E S} {Spp : PPoset S} (α : SilLTS E S) (α_vis : VisLTS E S) :=
   α_vis ;; convex_map tvis_tsil = α /\ VisLTS.init α_vis = SilLTS.init α.
 
 (** And since the map is a retraction it is mono, so factorings are unique. **)
-Lemma loud_unique_trans {K E S} {Spp : PPoset S} {α : SilLTS (K, E) S} {α_vis : VisLTS E S} {α_vis' : VisLTS E S} :
+Lemma loud_unique_trans {E S} {Spp : PPoset S} {α : SilLTS E S} {α_vis : VisLTS E S} {α_vis' : VisLTS E S} :
  loud α α_vis -> loud α α_vis' -> α_vis = α_vis' :> (S -> convex_set (Tvis E S)).
 Proof.
   intros [H _] [H' _]. apply functional_extensionality. intros s.
-  assert (R : forall x : convex_set (Tvis E S), convex_map (tsil_tvis (K := K)) (convex_map tvis_tsil x) = x).
+  assert (R : forall x : convex_set (Tvis E S), convex_map tsil_tvis (convex_map tvis_tsil x) = x).
   { intros x. apply (fcomp_pt (convex_map tvis_tsil) (convex_map tsil_tvis) id id).
     rewrite <- (convex_map_compose tsil_tvis tvis_tsil (Hg := tsil_tvis_mon)).
     rewrite tvis_tsil_retract, convex_map_id. reflexivity. }
@@ -314,7 +311,7 @@ Proof.
   etransitivity; [exact H | symmetry; exact H'].
 Qed.
 
-Lemma loud_unique {K E S} {Spp : PPoset S} {α : SilLTS (K, E) S} {α_vis : VisLTS E S} {α_vis' : VisLTS E S} :
+Lemma loud_unique {E S} {Spp : PPoset S} {α : SilLTS E S} {α_vis : VisLTS E S} {α_vis' : VisLTS E S} :
   loud α α_vis -> loud α α_vis' -> VisLTS.init α_vis = VisLTS.init α_vis' -> α_vis = α_vis'.
 Proof.
   intros H H' Hi. apply VisLTS.lcoalg_ext; [exact (loud_unique_trans H H') | exact Hi].
@@ -322,27 +319,27 @@ Qed.
 
 (** [VisLTS_to_SilLTS] is indeed an embedding *)
 
-Lemma VisLTS_to_SilLTS_loud {K E S} {Spp : PPoset S} (α : VisLTS E S) :
-  loud (VisLTS_to_SilLTS (K := K) α) α.
+Lemma VisLTS_to_SilLTS_loud {E S} {Spp : PPoset S} (α : VisLTS E S) :
+  loud (VisLTS_to_SilLTS α) α.
 Proof.
   split; reflexivity.
 Qed.
 
-Lemma VisLTS_to_SilLTS_inj {K E S} {Spp : PPoset S} (α β : VisLTS E S) :
-  VisLTS_to_SilLTS (K := K) α = VisLTS_to_SilLTS (K := K) β -> α = β.
+Lemma VisLTS_to_SilLTS_inj {E S} {Spp : PPoset S} (α β : VisLTS E S) :
+  VisLTS_to_SilLTS α = VisLTS_to_SilLTS β -> α = β.
 Proof.
   intros H.
   assert (Lβ : loud (VisLTS_to_SilLTS α) β) by (rewrite H; split; reflexivity).
   apply (loud_unique (VisLTS_to_SilLTS_loud α) Lβ). exact (f_equal SilLTS.init H).
 Qed.
 
-Lemma VisLTS_to_SilLTS_mem {K E S} {Spp : PPoset S} (α : VisLTS E S) (s : S) (t : Tsil (K,E) S) :
+Lemma VisLTS_to_SilLTS_mem {E S} {Spp : PPoset S} (α : VisLTS E S) (s : S) (t : Tsil E S) :
   t ∈ VisLTS_to_SilLTS α s <-> exists b, b ∈ α s /\ t = tvis_tsil b.
 Proof.
   split.
   - intros [a [c [[[p Hp] Ha] [[[q Hq] Hc] [Hat Htc]]]]]. cbn in Ha, Hc. subst a c.
     assert (Ht : t = tvis_tsil (tsil_tvis t)).
-    { destruct t as [| [[] | [[e | [k |]] u]]]; try reflexivity; exfalso;
+    { destruct t as [| [[] | [[e | ] u]]]; try reflexivity; exfalso;
         destruct q as [| [[] | [e' w]]]; inversion Htc as [| ? ? Hxy]; subst;
         inversion Hxy as [| [a1 s1] [a2 s2] [Ha12 _]]; cbn in Ha12; discriminate Ha12. }
     exists (tsil_tvis t). split; [| exact Ht].
@@ -355,8 +352,8 @@ Proof.
     split; reflexivity.
 Qed.
 
-Lemma VisLTS_to_SilLTS_vis {K E S} {Spp : PPoset S} (α : VisLTS E S) (s : S) (e : E) (t : S) :
-  VisLTS_to_SilLTS (K := K) α ⊢ s -'e-> t <-> α ⊢ s -e-> t.
+Lemma VisLTS_to_SilLTS_vis {E S} {Spp : PPoset S} (α : VisLTS E S) (s : S) (e : E) (t : S) :
+  VisLTS_to_SilLTS α ⊢ s -'e-> t <-> α ⊢ s -e-> t.
 Proof.
   split.
   - intros H. apply VisLTS_to_SilLTS_mem in H.
@@ -365,15 +362,15 @@ Proof.
   - intros Hb. apply VisLTS_to_SilLTS_mem. exists (-e-> t). split; [exact Hb | reflexivity].
 Qed.
 
-Lemma VisLTS_to_SilLTS_sil {K E S} {Spp : PPoset S} (α : VisLTS E S) (s t : S) k :
-  ~ VisLTS_to_SilLTS (K := K) α ⊢ s -ex k-> t.
+Lemma VisLTS_to_SilLTS_sil {E S} {Spp : PPoset S} (α : VisLTS E S) (s t : S) :
+  ~ VisLTS_to_SilLTS α ⊢ s -ɛ-> t.
 Proof.
   intros H. apply VisLTS_to_SilLTS_mem in H.
   destruct H as [[| [[] | [e' u]]] [Hb Ht]]; cbn in Ht; discriminate Ht.
 Qed.
 
-Lemma VisLTS_to_SilLTS_div {K E S} {Spp : PPoset S} (α : VisLTS E S) (s : S) :
-  VisLTS_to_SilLTS (K := K) α ⊢ s -↺-> <-> α ⊢ s -↺->.
+Lemma VisLTS_to_SilLTS_div {E S} {Spp : PPoset S} (α : VisLTS E S) (s : S) :
+  VisLTS_to_SilLTS α ⊢ s -↺-> <-> α ⊢ s -↺->.
 Proof.
   split.
   - intros H. apply VisLTS_to_SilLTS_mem in H.
@@ -384,9 +381,9 @@ Qed.
 (** ** Visible Steps *)
 
 Section VIS_STEP.
-  Context {K E S : Type} {Spp : PPoset S}.
+  Context {E S : Type} {Spp : PPoset S}.
 
-  Definition vis_step (α : S -> convex_set (Tsil (K, E) S)) (s : S) : Tvis E S -> Prop :=
+  Definition vis_step (α : S -> convex_set (Tsil E S)) (s : S) : Tvis E S -> Prop :=
     fun t =>
       match t with
       | ↺ => diverges α s
@@ -394,20 +391,20 @@ Section VIS_STEP.
       | -e-> t' => exists s_mid, α ⊢ s -ɛ*-> s_mid /\ α ⊢ s_mid -'e-> t'
       end.
 
-  Lemma vis_step_sil (α : S -> convex_set (Tsil (K,E) S)) {s s'} :
+  Lemma vis_step_sil (α : S -> convex_set (Tsil E S)) {s s'} :
     α ⊢ s -ɛ-> s' -> forall t, vis_step α s' t -> vis_step α s t.
   Proof.
     intros Hs [| [[] | [e t]]] Ht.
-    - apply diverges_unfold. right. destruct Hs as [k Hk]. exists k. exists s'. 
+    - apply diverges_unfold. right. exists s'. 
       split; assumption.
-    - destruct Ht as [s'' [H H']]. exists s''. split. destruct Hs as [k Hk].
-      eapply sil_star_cons. exact Hk. all: assumption.
+    - destruct Ht as [s'' [H H']]. exists s''. split.
+      eapply sil_star_cons. exact Hs. all: assumption.
     - destruct Ht as [s_mid [Hstar Hvis]].
-      exists s_mid. split. destruct Hs as [k Hk]. eapply sil_star_cons.
-      exact Hk. all:assumption.
+      exists s_mid. split. eapply sil_star_cons.
+      exact Hs. all:assumption.
   Qed.
 
-  Lemma vis_step_hull_mem (α : S -> convex_set (Tsil (K,E) S)) (s : S) (e : E) (t : S) :
+  Lemma vis_step_hull_mem (α : S -> convex_set (Tsil E S)) (s : S) (e : E) (t : S) :
     chull (vis_step α s) (-e-> t) <->
     (exists s_mid t', α ⊢ s -ɛ*-> s_mid /\ α ⊢ s_mid -'e-> t' /\ pref t t') /\
     (diverges α s \/ (exists s_mid t', α ⊢ s -ɛ*-> s_mid /\ α ⊢ s_mid -'e-> t' /\ pref t' t)).
@@ -435,6 +432,8 @@ Section VIS_STEP.
   Qed.
 End VIS_STEP.
 
+(** A fat ['e] transition consists of the 
+  smallest convex set of transitions including [-e-> t] *)
 Notation "α ⊢ s = e => t" := (chull (vis_step α s) (-e-> t))
   (at level 70, s at level 35, e at level 35, t at level 35).
 
@@ -448,9 +447,9 @@ Notation "α ⊢ s = e => t" := (chull (vis_step α s) (-e-> t))
   On a visible transition, it simply uses the singleton map, while on a silent
   transition it iterates the candidate. *)
 Section LOUDEN.
-  Context {K E S : Type} `{Sdcpo : DCPO S} `{!Finitary (R := lce (P := S))}.
+  Context {E S : Type} `{Sdcpo : DCPO S} `{!Finitary (R := lce (P := S))}.
 
-  Definition vstep (g : VisLTS E S) : Tsil (K,E) S -> convex_set (Tvis E S) :=
+  Definition vstep (g : VisLTS E S) : Tsil E S -> convex_set (Tvis E S) :=
     Tsil_copair {{-}} g.
 
   (** [vstep] is monotonic in both the candidate and the input transition *)
@@ -472,10 +471,11 @@ Section LOUDEN.
   (** [vstep] is strict *)
   Lemma vstep_bot (g : VisLTS E S) : vstep g bot = div_set.
   Proof.
-    unfold vstep. rewrite Tsil_bot_eq. cbn [Tsil_copair]. rewrite <- Tvis_bot_eq. apply em_emb_bot.
+    unfold vstep. rewrite Tsil_bot_eq. cbn [Tsil_copair].
+    rewrite <- Tvis_bot_eq. apply em_emb_bot.
   Qed.
 
-  Lemma vstep_div (g : VisLTS E S) (t : Tsil (K,E) S) : t = ↺ -> vstep g t = div_set.
+  Lemma vstep_div (g : VisLTS E S) (t : Tsil E S) : t = ↺ -> vstep g t = div_set.
   Proof.
     intros ->. rewrite <- Tsil_bot_eq. apply vstep_bot.
   Qed.
@@ -499,7 +499,7 @@ Section LOUDEN.
 
   To be able to compute its fixpoint, we show it is pre-continuous.
   *)
-  Lemma Φ_louden_trans_pc (α : SilLTS (K,E) S) (g : VisLTS E S) :
+  Lemma Φ_louden_trans_pc (α : SilLTS E S) (g : VisLTS E S) :
     PreContinuous (RA := pref) (RB := em_le) (α ;; em_ext (vstep g)).
   Proof.
     split.
@@ -510,14 +510,14 @@ Section LOUDEN.
   Qed.
 
   (** The functional proper is defined on coalgebras directly. *)
-  Definition Φ_louden (α : SilLTS (K,E) S) (g : VisLTS E S) : VisLTS E S :=
+  Definition Φ_louden (α : SilLTS E S) (g : VisLTS E S) : VisLTS E S :=
     {|
       VisLTS.trans := α ;; em_ext (vstep g);
       VisLTS.init := SilLTS.init α;
       VisLTS.trans_pc := Φ_louden_trans_pc α g;
     |}.
 
-  Lemma Φ_louden_mon (α : SilLTS (K,E) S) :
+  Lemma Φ_louden_mon (α : SilLTS E S) :
     Monotonic (Φ_louden α) (lce ++> lce).
   Proof.
     intros g g' Hg. split.
@@ -530,10 +530,10 @@ Section LOUDEN.
   (** [Φ_louden α] is monotonic but not Scott-continuous for arbitrary
     directed families when [S] has infinite silent branching, so the least
     fixpoint is taken by transfinite iteration. *)
-  Definition louden (α : SilLTS (K,E) S) : VisLTS E S :=
+  Definition louden (α : SilLTS E S) : VisLTS E S :=
     TFP.lfp (Φ_louden α) (Hf := Φ_louden_mon α).
 
-  Lemma louden_unfold (α : SilLTS (K,E) S) :
+  Lemma louden_unfold (α : SilLTS E S) :
     louden α = Φ_louden α (louden α).
   Proof.
     symmetry. apply TFP.lfp_fixed.
@@ -541,13 +541,13 @@ Section LOUDEN.
 
   (** ** Basic Facts *)
 
-  Lemma louden_init (α : SilLTS (K,E) S) :
+  Lemma louden_init (α : SilLTS E S) :
     VisLTS.init (louden α) = SilLTS.init α.
   Proof.
     rewrite louden_unfold. reflexivity.
   Qed.
 
-  Lemma louden_div {α : SilLTS (K,E) S} {s} : 
+  Lemma louden_div {α : SilLTS E S} {s} : 
     louden α ⊢ s -↺-> <-> diverges α s. 
   Proof.
     split.
@@ -560,37 +560,36 @@ Section LOUDEN.
         assert (Hc : (✓ : Tvis E S) = ↺). 
         { rewrite <- Tvis_bot_eq. symmetry. exact Ht. }
         discriminate Hc.
-      + right. destruct e as [e | k].
-        * exists None. cbn in Ht. exfalso.
+      + right. destruct e as [e | ].
+        * cbn in Ht. exfalso.
           assert (Hc : (- e -> s' : Tvis E S) = ↺).
             { rewrite <- lift_ppo_bot_eq. symmetry. exact Ht. }
           discriminate Hc.
-        * exists k. exists s'. split; [assumption |]. cbn in Ht.
-          apply CH. rewrite <- Tvis_bot_eq. 
-          destruct k as [k | ]; assumption.
+        * exists s'. split; [assumption |]. cbn in Ht.
+          apply CH. rewrite <- Tvis_bot_eq. assumption.
     - revert s. unfold louden.
       apply TFP.lfp_ind. intros I x y Hx HD Hy s Hd.
       rewrite <- Tvis_bot_eq. eapply em_issup_bot.
       apply (VisLTS.lcoalg_issup_trans _ HD y Hy s).
-      intros i. apply diverges_unfold in Hd. destruct Hd as [Ht | [k [t [Ht Hd]]]].
+      intros i. apply diverges_unfold in Hd. destruct Hd as [Ht | [t [Ht Hd]]].
       + apply chull_extensive. exists (exist _ ↺ Ht). 
         simpl. rewrite <- Tvis_bot_eq. reflexivity.
-      + apply chull_extensive. exists (exist _ (-ex k-> t) Ht). simpl.
-        specialize (Hx i t Hd). rewrite <- Tvis_bot_eq in Hx. destruct k; apply Hx.
+      + apply chull_extensive. exists (exist _ (-ɛ-> t) Ht). simpl.
+        specialize (Hx i t Hd). rewrite <- Tvis_bot_eq in Hx. apply Hx.
   Qed.
 
-  Lemma louden_vis_intro {α : SilLTS (K,E) S} {s s_mid s' e} :
+  Lemma louden_vis_intro {α : SilLTS E S} {s s_mid s' e} :
     α ⊢ s -ɛ*-> s_mid -> α ⊢ s_mid -'e-> s' -> louden α ⊢ s -e-> s'.
   Proof.
-    induction 1 as [s | s s_mid' s_mid k Hstep _ IH]; intros Hvis.
+    induction 1 as [s | s s_mid' s_mid Hstep _ IH]; intros Hvis.
     - rewrite louden_unfold. apply chull_extensive.
       exists (exist _ (-'e-> s') Hvis). reflexivity.
     - rewrite louden_unfold. apply chull_extensive.
-      exists (exist _ (-ex k-> s_mid') Hstep). simpl.
-      destruct k; apply IH; assumption.
+      exists (exist _ (-ɛ-> s_mid') Hstep). simpl.
+      apply IH; assumption.
   Qed.
 
-  Lemma louden_done {α : SilLTS (K,E) S} {s} :
+  Lemma louden_done {α : SilLTS E S} {s} :
     louden α ⊢ s -✓-> <-> exists s', α ⊢ s -ɛ*-> s' /\ α ⊢ s' -✓->.
   Proof.
     split.
@@ -599,25 +598,24 @@ Section LOUDEN.
       { rewrite Tvis_bot_eq. discriminate. }
       destruct (VisLTS.lcoalg_issup_trans_mem _ HD y Hy s _ Hs Hne) as [i Hi].
       simpl in Hi. destruct Hi as [a [c [_ [[[p Hp] Hc] [_ Hac]]]]]. simpl in Hc.
-      destruct p as [| [[] | [o t]]]; [| | destruct o as [e' | o]]; simpl in Hc.
+      destruct p as [| [[] | [o t]]]; [| | destruct o as [e' | ]]; simpl in Hc.
       + subst c. inversion Hac.
       + exists s. split; [constructor | exact Hp].
       + subst c. inversion Hac as [| ? ? Hxy]; subst. inversion Hxy.
-      + assert (Hc' : c ∈ x i t) by (destruct o; exact Hc). clear Hc.
-        destruct c as [| [[] | [e' t']]];
+      + destruct c as [| [[] | [e' t']]];
           [inversion Hac | | inversion Hac as [| ? ? Hxy]; subst; inversion Hxy].
-        destruct (Hx i t Hc') as [s' [Hstar Hdone]].
+        destruct (Hx i t Hc) as [s' [Hstar Hdone]].
         exists s'. split; [econstructor; eassumption | exact Hdone].
     - intros [s' [Hstar Hdone]]. revert Hdone.
-      induction Hstar as [u | u u_mid u' k Hstep _ IH]; intros Hdone.
+      induction Hstar as [u | u u_mid u' Hstep _ IH]; intros Hdone.
       + rewrite louden_unfold. apply chull_extensive.
         exists (exist _ ✓ Hdone). reflexivity.
       + rewrite louden_unfold. apply chull_extensive.
-        exists (exist _ (-ex k-> u_mid) Hstep). simpl.
-        destruct k; apply IH; assumption.
+        exists (exist _ (-ɛ-> u_mid) Hstep). simpl.
+        apply IH; assumption.
   Qed.
 
-  Lemma louden_vis_elim {α : SilLTS (K,E) S} :
+  Lemma louden_vis_elim {α : SilLTS E S} :
     forall s s' e, louden α ⊢ s -e-> s' ->
       exists s_mid s'', α ⊢ s -ɛ*-> s_mid /\ α ⊢ s_mid -'e-> s'' /\ lce s' s''.
   Proof.
@@ -632,15 +630,14 @@ Section LOUDEN.
     - subst c. inversion Hac as [| ? ? Hxy]; subst.
       inversion Hxy as [| ? ? [He Ht]]; subst; cbn in He, Ht; subst e'.
       exists s, t. split; [constructor | split; [exact Hp | exact Ht]].
-    - assert (Hc' : c ∈ x i t) by (destruct o; exact Hc). clear Hc.
-      destruct c as [| [[] | [e' t']]]; inversion Hac as [| ? ? Hxy]; subst;
+    - destruct c as [| [[] | [e' t']]]; inversion Hac as [| ? ? Hxy]; subst;
         inversion Hxy as [| ? ? [He Ht]]; subst; cbn in He, Ht; subst e'.
-      destruct (Hx i t t' e Hc') as [s_mid [s'' [Hstar [Hvis Hle]]]].
+      destruct (Hx i t t' e Hc) as [s_mid [s'' [Hstar [Hvis Hle]]]].
       exists s_mid, s''. split; [econstructor; eassumption | split; [exact Hvis |]].
       transitivity t'; assumption.
   Qed.
 
-  Lemma louden_vis_lower {α : SilLTS (K,E) S} {e} :
+  Lemma louden_vis_lower {α : SilLTS E S} {e} :
     forall s t, louden α ⊢ s -e-> t ->
     ~ (exists s_mid t', α ⊢ s -ɛ*-> s_mid /\ α ⊢ s_mid -'e-> t' /\ lce t' t) ->
     diverges α s.
@@ -651,27 +648,26 @@ Section LOUDEN.
     coinduction R CH. intros s t Hmem Hno.
     rewrite louden_unfold in Hmem. simpl in Hmem.
     destruct Hmem as [a [c [[[p Hp] Ha] [_ [Hat _]]]]]. simpl in Ha.
-    destruct p as [| [[] | [o u]]]; [| | destruct o as [e0 | o]]; simpl in Ha.
+    destruct p as [| [[] | [o u]]]; [| | destruct o as [e0 |]]; simpl in Ha.
     - left. exact Hp.
     - subst a. inversion Hat as [| ? ? Hxy]; subst. inversion Hxy.
     - subst a. inversion Hat as [| ? ? Hxy]; subst.
       inversion Hxy as [| ? ? [He Hu]]; subst; cbn in He, Hu; subst e0.
       exfalso. apply Hno. exists s, u. split; [constructor | split; [exact Hp | exact Hu]].
-    - assert (Ha' : a ∈ louden α u) by (destruct o; exact Ha). clear Ha.
-      destruct a as [| [[] | [e0 t0]]].
-      + right. exists o, u. split; [exact Hp |].
-        apply (gfp_chain R). exact (proj1 (louden_div (s := u)) Ha').
+    - destruct a as [| [[] | [e0 t0]]].
+      + right. exists u. split; [exact Hp |].
+        apply (gfp_chain R). exact (proj1 (louden_div (s := u)) Ha).
       + inversion Hat as [| ? ? Hxy]; subst. inversion Hxy.
       + inversion Hat as [| ? ? Hxy]; subst.
         inversion Hxy as [| ? ? [He Ht0]]; subst; cbn in He, Ht0; subst e0.
-        right. exists o, u. split; [exact Hp |].
-        apply (CH u t0 Ha'). intros [s_mid [t' [Hstar [Hvis Hle]]]].
+        right. exists u. split; [exact Hp |].
+        apply (CH u t0 Ha). intros [s_mid [t' [Hstar [Hvis Hle]]]].
         apply Hno. exists s_mid, t'.
-        split; [exact (sil_star_cons α s u s_mid o Hp Hstar) | split; [exact Hvis |]].
+        split; [exact (sil_star_cons α s u s_mid Hp Hstar) | split; [exact Hvis |]].
         transitivity t0; assumption.
   Qed.
 
-  Lemma vis_step_louden {α : SilLTS (K,E) S} {s} :
+  Lemma vis_step_louden {α : SilLTS E S} {s} :
     forall t, vis_step α s t -> louden α s t.
   Proof.
     intros [| [[] | [e t]]] Ht.
@@ -680,7 +676,7 @@ Section LOUDEN.
     - destruct Ht as [s_mid [Hstar Hvis]]. exact (louden_vis_intro Hstar Hvis).
   Qed.
 
-  Lemma louden_trans_eq {α : SilLTS (K,E) S} (s : S) :
+  Lemma louden_trans_eq {α : SilLTS E S} (s : S) :
     louden α s = chull (vis_step α s).
   Proof.
     apply convex_set_ext. intros t. split.
@@ -698,7 +694,7 @@ Section LOUDEN.
         apply vis_step_louden; assumption.
   Qed.
 
-  Lemma louden_mem_vis {α : SilLTS (K,E) S} {s t e} :
+  Lemma louden_mem_vis {α : SilLTS E S} {s t e} :
     louden α ⊢ s -e-> t <-> α ⊢ s =e=> t.
   Proof.
     split; intros H.
@@ -728,7 +724,7 @@ Section LOUDEN.
     exact (f_equal (fun h => h x) (em_ext_vstep_loud_fn g)).
   Qed.
 
-  Lemma louden_loud (α : SilLTS (K,E) S) (α_vis : VisLTS E S) : 
+  Lemma louden_loud (α : SilLTS E S) (α_vis : VisLTS E S) : 
     loud α α_vis -> louden α = α_vis.
   Proof.
     intros [H Hi]. rewrite (louden_unfold α). apply VisLTS.lcoalg_ext.
@@ -739,13 +735,13 @@ Section LOUDEN.
 
   (** A corollary is that [louden] is idempotent *)
 
-  Lemma louden_idem (α : SilLTS (K,E) S) : louden (VisLTS_to_SilLTS (louden α)) = louden α.
+  Lemma louden_idem (α : SilLTS E S) : louden (VisLTS_to_SilLTS (louden α)) = louden α.
   Proof.
     apply louden_loud. apply VisLTS_to_SilLTS_loud.
   Qed.
 
   Lemma loud_hull_step {α : VisLTS E S} {s : S} {e : E} {t : S} :
-    VisLTS_to_SilLTS (K := K) α ⊢ s =e=> t <-> α ⊢ s -e-> t.
+    VisLTS_to_SilLTS α ⊢ s =e=> t <-> α ⊢ s -e-> t.
   Proof.
     pose proof (louden_loud (VisLTS_to_SilLTS α) α (VisLTS_to_SilLTS_loud α)) as Hl.
     split.
@@ -758,7 +754,7 @@ Arguments louden : simpl never.
 
 (** ** Sanity Check: loudening a silent loop yields divergence *)
 
-Lemma louden_sil_loop_div {K E : Type} : louden (sil_loop (K, E)) = vis_div.
+Lemma louden_sil_loop_div {E : Type} : louden (sil_loop E) = vis_div.
 Proof.
   apply antisymmetry.
   - apply TFP.lfp_least_prefixed. split.
@@ -771,5 +767,5 @@ Proof.
     + intros [| []]; unfold vis_div.
       * rewrite VisLTS.flat_lcoalg_bot. apply bot_lb.
       * rewrite VisLTS.flat_lcoalg_el, <- Tvis_bot_eq, em_emb_bot. apply div_set_bot.
-    + rewrite (louden_unfold (sil_loop (K,E))). reflexivity.
+    + rewrite (louden_unfold (sil_loop E)). reflexivity.
 Qed.

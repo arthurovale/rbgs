@@ -16,6 +16,9 @@ History:
   (§3); the class map on labels is no longer part of the definition. The transition systems
   underneath no longer have silent kinds: a protocol is a system whose events carry the class
   and say whether the step is silent (§13).
+- 2026-12-15: the labels are the full product again: relays, forks and joins (§1). A step
+  carries a set of classes (§3), a label no longer says who initiates (§4), and negation is a
+  morphism (§10).
 
 This document describes how fairness is meant to work in the coalgebra-spans model formalized in
 `comobj/`. The drafts it builds on live in `async-ccal/drafts/coalgebra spans/` (v3 sources,
@@ -25,17 +28,19 @@ This document describes how fairness is meant to work in the coalgebra-spans mod
 
 | Term | Meaning |
 |---|---|
-| own move | a move a protocol initiates itself: a source request (A⁻), a target response (B⁺), or a silent step |
+| own move | a move a protocol initiates itself: a source request (A⁻), a target response (B⁺), a fork, or a silent step |
 | relay | a two-sided move where a neighbour initiates one half and the protocol completes the other in the same step |
-| mixed pair | a two-sided move of opposite signs: a join A⁺×B⁻, which needs both neighbours to move at once, or an all-own pair A⁻×B⁺, which the protocol initiates on both sides. Both are excluded (§1) |
+| fork | a two-sided move A⁻×B⁺, which the protocol initiates on both sides |
+| join | a two-sided move A⁺×B⁻, which needs both neighbours to move at once. Taking a move only in a join is a refusal (§3) |
 | class | a fairness class, as in an IOA partition; each protocol has its own class set K_σ, which is part of the protocol, not of its type. Classes are never observed |
-| serves | the class recorded on a step, if any. Only own moves, visible or silent, carry one |
+| serves | the set of classes recorded on a step. In a protocol written by hand only its own moves carry any |
 | enabled | `en s`, the classes owed at s; part of the protocol. In a protocol written by hand, the classes on the steps leaving s; in a composite, the sum of the components' |
 | at rest | `en s = ∅`: nothing is owed. These are exactly the states that offer ✓ |
-| refusal | a state refuses a neighbour's move when it has no step for it. An owed move that is refused forever makes the run unfair, so the run is discarded (§3) |
+| refusal | a state refuses a neighbour's move when it has no step for it, or takes it only in a join. An owed move that is refused forever makes the run unfair, so the run is discarded (§3) |
 | magic | a protocol in which some finite run that is reached has no fair completion; in the extreme it has no traces and refines everything |
 | live | the property that rules out magic and is preserved by composition: the protocol accepts every move of its neighbours and can always keep its own promises (§7) |
 | copycat | a buffering protocol cc : B ⊸ B; idempotent, and the identity of the Karoubi envelope (§10) |
+| negation | A^⊥ = (A⁺, A⁻). `n_A : A ⊸ A^⊥`, made of forks and joins, makes A and A^⊥ isomorphic; it is not live (§10) |
 | scheduler | `Sched K`, a coalgebra holding one deadline per class; one implementation of fairness (§9) |
 | `Fair σ` | σ run in step with the scheduler: a plain coalgebra whose traces are the fair traces of σ. This is σ's fair interior |
 | realization | any coalgebra over σ whose runs are exactly σ's fair runs; `Fair σ` is one |
@@ -49,6 +54,8 @@ This document describes how fairness is meant to work in the coalgebra-spans mod
   paper's model should be definable inside this one (§12).
 - A protocol is a coalgebra (a labelled transition system). The objects of the model are not
   sets of traces and not pairs of specifications.
+- Labels are one-sided events and all pairs of an event of each interface. Relays give the
+  identity, and forks and joins give negation as a morphism (§1, §10).
 - Refinement is trace refinement: the existing `refines`, applied to fair interiors (§6).
 - Fairness is weak fairness per class, as in IOA: a class that stays enabled is eventually
   served. Each component is judged by its own enabledness. A protocol may have any number of
@@ -75,68 +82,90 @@ This document describes how fairness is meant to work in the coalgebra-spans mod
 - A signature is A = (A⁻, A⁺). A⁻ events are initiated by A's client and A⁺ events by A's
   provider, so σ : A ⊸ B is the client of A and the provider of B. Signatures carry no class
   information (§2).
-- σ is labelled by the drafts' [A & B]: the one-sided events of [A] and [B], and the pairs of
-  the same sign, A⁻×B⁻ and A⁺×B⁺. The mixed pairs, A⁻×B⁺ and A⁺×B⁻, are excluded. This is the
-  only condition on a protocol's labels.
-- Composition synchronizes on [B] and hides, using the label composition table from the drafts.
-  Composing two labels without mixed pairs never produces one (the drafts' polarity coherence).
-- Ownership splits σ's labels three ways:
+- σ is labelled by the one-sided events of [A] and [B], and by every pair of an event of [A]
+  with an event of [B]. This is the full product of the two event sets, and there is no
+  condition on a protocol's labels.
+- The pairs come in three kinds:
+
+| Pair | Name | Who initiates |
+|---|---|---|
+| (a⁻, b⁻), (a⁺, b⁺) | relay | a neighbour initiates one half, and σ completes the other |
+| (a⁻, b⁺) | fork | σ initiates both halves |
+| (a⁺, b⁻) | join | both neighbours initiate, and σ takes each half only with the other |
+
+- Composition synchronizes on [B] and hides. A label of σ and a label of τ with the same B move
+  give the label made of the A part and the C part (§4).
+- In a protocol written by hand, the label says who initiates:
 
 | Part | Labels | Meaning |
 |---|---|---|
-| Own | A⁻, B⁺ | σ initiates |
-| Relay | A⁻×B⁻, A⁺×B⁺ | a neighbour initiates one half, σ completes the other |
+| Own | A⁻, B⁺, forks | σ initiates |
+| Relay | relays | a neighbour initiates one half, σ completes the other |
 | Env | A⁺, B⁻ | a neighbour initiates |
+| Join | joins | both neighbours initiate |
 
-- Every pair is a relay, and every own visible move is one-sided. So a step has at most one
-  initiator.
 - A relay needs the neighbour on the other side to accept σ's half in the same step. If that
   neighbour refuses, the relay does not happen, so a relay passes refusals on unchanged. Typical
   uses: the identity, synchronous relabelling, global events (crash, later ⊛).
-- Ownership is stable under composition: by cases on the composition table, a composite step
-  that serves a class is silent or has a one-sided Own label, every composite pair is a relay,
-  and each composite step serves the class of at most one component.
-- The drafts' treatment of [A & B] in `Untitled.txt` applies again: no dualization of the
-  source, the polarity-coherence lemma, and Approaches I and II for defining composition. The
-  roadmap says how the label set is represented in Rocq.
+- A fork needs both neighbours to accept in the same step. Typical uses: a broadcast,
+  synchronous replication, an IOA output that the partner consumes and that stays visible (§12).
+- A join is a refusal in disguise: a protocol that takes a move only in a join refuses that move
+  on its own. Since a refusal discards (§3), this has a defined meaning, and such a protocol is
+  a building block that is not live (§7), like the sequential object of §11. A rendezvous is a
+  join.
+- A step can have several initiators: two in a join, and more after composition.
+- The reading of the second table is not stable under composition (§4): in a composite, a label
+  does not say who initiates.
+- As in the drafts, the source is not dualized. In Rocq the label set is the product
+  `[A] && [B]` of [Sig.v](Sig.v) (roadmap).
 
-### Why no mixed pairs
+### What forks and joins are for
 
-**Joins (a⁺, b⁻).** Both neighbours initiate, and σ takes each half only together with the
-other.
+- **Relays give the identity.** The identity of §4 is made of relays.
+- **Forks and joins give negation as a morphism.** The protocol `n_A : A ⊸ A^⊥` has a fork for
+  each A⁻ event and a join for each A⁺ event (§10).
+- **Composition is defined once.** On the full product the composition of labels needs no
+  argument about signs.
+- **Broadcast and rendezvous are single steps.**
 
-- A protocol that takes a move only as a join refuses that move on its own. So a join is a
-  refusal in disguise: it discards runs (§3), and such a protocol is not live (§7).
-- In a protocol that also accepts each half on its own, a join would only add a step with two
-  initiators, serving a class of each neighbour.
-- A rendezvous is therefore not a primitive. Blocking is written with calls and returns:
-  send(v) is always accepted, and its return is owed only once a receiver has called recv.
+What they cost:
 
-**All-own pairs (a⁻, b⁺).** σ initiates both halves, and the step serves one class. They were
-sound, and were removed on 2026-12-11: with joins gone they were the only mixed pair left, and
-without them the label set is exactly the drafts' [A & B]. What is given up is atomic broadcast,
-one move seen by both neighbours in the same step (an IOA output that the partner consumes,
-synchronous replication). Such a move now takes two steps, or is re-exported by its receiver
-through a relay (§12).
+- A step carries a set of classes, not at most one (§2).
+- A label no longer says who initiates (§4).
+- A and A^⊥ become isomorphic, so the difference between initiating and receiving is kept by
+  liveness and not by the labels (§10).
+
+### Protocols without forks and joins
+
+- The labels without forks and joins are the drafts' [A & B]. Composing two such labels never
+  produces a fork or a join (the drafts' polarity coherence).
+- Take the protocols that use only [A & B] and put at most one class on a step, and only on
+  their own moves and silent steps. They are closed under composition. For them a step has one
+  initiator, every pair is a relay, and the second table holds for composites too.
+- This was the whole model from 2026-12-11 to 2026-12-15 (§16).
 
 ## 2. Classes
 
 - Classes belong to the protocol, as IOA's partition belongs to the automaton and not to its
   signature. A protocol σ : A ⊸ B packages its state space S_σ and its class set K_σ, and each
-  of its steps records the class it serves, or none (§3). The type A ⊸ B depends only on the
-  signatures.
-- Obligations sit only with the initiator. Only moves σ initiates carry a class: A⁻ and B⁺
-  events, and silent steps. A move with no class is optional; a move with a class is owed.
-- IOA partitions actions. Here the classes partition steps, which is more general: the same
-  label can occur on two steps with different classes. Composition needs this (§4). A partition
-  of the labels gives one of the steps, and that is how a protocol is usually written by hand.
+  of its steps records the set of classes it serves, which is usually empty or a single class
+  (§3). The type A ⊸ B depends only on the signatures.
+- Obligations sit only with the initiators. In a protocol written by hand, only moves σ
+  initiates carry a class: A⁻ and B⁺ events, forks, and silent steps. A move with no class is
+  optional; a move with a class is owed.
+- IOA partitions actions. Here a class is a set of steps, which is more general in two ways. The
+  same label can occur on two steps with different classes, and one step can serve several
+  classes. Composition needs both (§4). A partition of the labels gives classes of this kind,
+  and that is how a protocol is usually written by hand.
+- A step that serves several classes discharges all of them at once. In a composite this is a
+  step with several initiators. A protocol written by hand may use it for tasks that overlap.
 - A class may group moves on both interfaces and silent steps, as an IOA task can mix outputs
   and internal actions.
 - A silent step of class k is written ɛ[k], and one with no class ɛ[∅]. Silent steps need
   classes: otherwise a protocol in the middle of internal work would be at rest, offer ✓, and be
   allowed to idle forever in a composite. A hidden move also keeps the class it served (§4).
-- Receivers carry no classes for events they receive. A protocol that initiates nothing (the
-  identity) carries no obligations.
+- In a protocol written by hand, receivers carry no classes for events they receive. A protocol
+  that initiates nothing (the identity) carries no obligations.
 - Protocols carry no fairness assumptions about their environment. The one way a protocol
   assumes something about its environment is by refusing a move (§3). Fairness of the
   environment is obtained by composing with an environment protocol that guarantees it (§10).
@@ -156,34 +185,36 @@ through a relay (§12).
 σ : A ⊸ B
   states    S, with a start state
   classes   K_σ
-  steps     s —(c, x)→ s′     x a label of [A & B], or silent;  c a class of K_σ, or none
+  steps     s —(c, x)→ s′     x a one-sided event, a pair, or silent;  c a set of classes
   en s      the classes owed at s
   ✓ at s    when en s = ∅
 
-  rules     c is none unless x is an own label or silent
-            every class on a step leaving s is in en s
+  rule      every class on a step leaving s is in en s
 ```
 
-- The silent step with class k is the ɛ[k] of §2, and the silent step with no class is ɛ[∅].
-- A protocol written by hand gives a class map on its own labels, as IOA gives tasks, and owes
-  exactly what it can do: c is the class of x, and `en s` is the set of classes on the steps
-  leaving s. Neither survives composition (§4), which is why the definition records the class on
-  the step and `en` on the state.
-- Beyond the two rules there is no well-formedness condition. In particular a state may refuse
-  a move its neighbour initiates.
+- A step with c empty serves no class. The silent step that serves only k is the ɛ[k] of §2,
+  and the silent step that serves nothing is ɛ[∅].
+- A protocol written by hand gives a class map on the moves it initiates, as IOA gives tasks,
+  and owes exactly what it can do: c is the class of x, or empty, and `en s` is the set of
+  classes on the steps leaving s. None of this survives composition (§4), which is why the
+  definition records the classes on the step and `en` on the state.
+- Beyond the rule there is no well-formedness condition. In particular a state may refuse a move
+  its neighbour initiates, and a step that the protocol does not initiate may carry a class.
+  Such a protocol owes something it cannot do by itself, so it is not live (§7).
 - A protocol with no classes is at rest everywhere, so it may stop anywhere.
 - Divergence of the whole system is written as a step into the bottom state ↺_S, or as a silent
   loop. Authors never write ✓: it is offered exactly at the states at rest.
 - c is part of the runs and not of the traces. It decides which runs are fair (§5), and
   refinement compares traces in which it is erased (§6).
 - In Rocq, a protocol is a system in which every step is an event, over the events
-  `option K_σ * Sil L`, together with `en`. `Sil L` is a visible label or ɛ. The transition
+  `set K_σ * Sil L`, together with `en`. `Sil L` is a visible label or ɛ. The transition
   systems underneath know nothing about classes (roadmap, decision 9).
 
 ### Refusals
 
-A state refuses a neighbour's move when it has no step labelled by it and no relay for it.
-Composition makes runs disappear in two different ways.
+A state refuses a neighbour's move when it has no step labelled by it and no relay for it. A
+state that takes the move only in a join also refuses it. Composition makes runs disappear in
+two different ways.
 
 - **An alternative nobody takes.** A service accepts an operation its client never calls.
   Nobody owes anything, and every finite run that does happen can still be completed fairly.
@@ -213,32 +244,30 @@ property that rules it out.
 
 For σ : A ⊸ B and τ : B ⊸ C, the composite σ ; τ has states (s, t) and classes K_σ + K_τ.
 
-- **σ alone:** a step of σ that does not touch B. τ stays put, and the step keeps its class.
+- **σ alone:** a step of σ that does not touch B. τ stays put, and the step keeps its classes.
 - **τ alone:** the same on the other side.
 - **Synchronized:** a step (c, x) of σ and a step (c′, y) of τ whose labels carry the same B
-  move, which is hidden. The A and C parts remain, following the drafts' label composition
-  table.
+  move, which is hidden. The composite label is made of the A part of x and the C part of y, as
+  in the drafts' table: ((a,b),(b,c)) ↦ (a,c), ((a,b), b) ↦ a, (b, (b,c)) ↦ c, (b,b) ↦ ε.
 - Classes are not synchronized. c and c′ belong to different sets, K_σ and K_τ, and the
-  interface B has only plain labels, so neither side sees the other's classes. At most one of c
-  and c′ is a class: a B move is own for exactly one side, and the other side receives it by an
-  Env step or a relay, which carry none. The composite step keeps that class.
+  interface B has only plain labels, so neither side sees the other's classes. The composite
+  step carries both: the classes of c and those of c′, as classes of K_σ + K_τ.
 - `en (s, t) = en s + en t`. Each side's enabledness is its own, even when the other side
   refuses the move. So a class can be enabled in the composite at a state where no step serves
   it.
 - ✓ is offered when both sides offer it.
 - There are no idle steps: a component that does not move is simply not part of the step.
 
-For a move b⁺, which σ initiates (b⁻ is symmetric, with τ's class):
+For a move b⁺, the composite label by the kind of the two steps (b⁻ is symmetric):
 
-| σ's step | τ's step | Composite step |
-|---|---|---|
-| (k, b⁺) | (none, b⁺) | ɛ[k] |
-| (k, b⁺) | (none, (b⁺, c⁺)) | (k, c⁺) |
-| (none, (a⁺, b⁺)) | (none, b⁺) | (none, a⁺) |
-| (none, (a⁺, b⁺)) | (none, (b⁺, c⁺)) | (none, (a⁺, c⁺)) |
+| σ's step | τ takes b⁺ alone | τ's relay (b⁺, c⁺) | τ's join (b⁺, c⁻) |
+|---|---|---|---|
+| b⁺ alone | silent | c⁺ | c⁻ |
+| relay (a⁺, b⁺) | a⁺ | (a⁺, c⁺) | (a⁺, c⁻) |
+| fork (a⁻, b⁺) | a⁻ | (a⁻, c⁺) | (a⁻, c⁻) |
 
-The composite is again a protocol: both rules of §3 are preserved. It also shows why the class
-is recorded on the step and `en` on the state. Neither can be recovered from the rest.
+The composite is again a protocol: the rule of §3 is preserved. It also shows why the classes
+are recorded on the step and `en` on the state. Nothing else determines them.
 
 - **The class is not a function of the label.** The same visible label can arise in two ways
   with different classes. Let σ pass the client's `get` down by the relay (get_A⁻, get_B⁻), and
@@ -247,6 +276,14 @@ is recorded on the step and `en` on the state. Neither can be recovered from the
   label decided the class, τ's calls would discharge σ's refresh, or the reverse.
 - **`en` is not a function of the steps.** If σ owes b with class k and τ refuses b, no step
   with class k leaves (s, t), and k must still count as enabled there (§3).
+- **The label does not say who initiates.** Two entries of the table show it. σ's own b⁺ with
+  class k, against τ's join, gives a step labelled c⁻ that carries k: the label of a move the
+  composite receives, on a step it owes. σ's fork with class k, against τ's join, gives
+  (a⁻, c⁻): the label of a relay, on a step that σ owes and that needs the C side. So the second
+  table of §1 describes protocols written by hand only.
+- **A step can carry several classes.** Let ρ owe a⁺ with class k, let σ take a⁺ only in the
+  join (a⁺, b⁻), and let τ owe b⁻ with class q. In ρ ; σ ; τ the three steps are one hidden
+  step, which serves both k and q.
 
 - The identity has one state, relays only, and no classes. It is neutral: σ ; id = σ.
 - Unit and associativity laws hold up to canonical renaming of classes, just as states already
@@ -258,7 +295,7 @@ is recorded on the step and `en` on the state. Neither can be recovered from the
 
 A run is recorded as a sequence of entries (E, c, v):
 - E is the set of classes enabled in the state the step leaves;
-- c is the class the step serves, if any;
+- c is the set of classes the step serves;
 - v is the visible label, if any.
 
 c and v are the step's label, so these sequences are the plain `traces` of the protocol, in
@@ -266,7 +303,7 @@ which every step is already an event, with `en` of the state added to each entry
 
 ```
 fair w   :=  w ends with ✓ or ↺,
-         or  w is infinite and every class k has infinitely many entries with c = k or k ∉ E
+         or  w is infinite and every class k has infinitely many entries with k in c or k ∉ E
 ```
 
 - **Fair traces:** take the fair sequences, keep the visible labels, drop the silent entries,
@@ -317,7 +354,8 @@ separates them:
 
 σ is **live** when
 - **(a)** every reachable state accepts every move a neighbour can initiate: for each a⁺ a step
-  labelled a⁺ or a relay (a⁺, b⁺), and for each b⁻ a step labelled b⁻ or a relay (a⁻, b⁻);
+  labelled a⁺ or a relay (a⁺, b⁺), and for each b⁻ a step labelled b⁻ or a relay (a⁻, b⁻). Taking a
+  move only in a join does not count;
 - **(b)** from every reachable state, σ can choose its own moves so that the run is fair,
   whatever its neighbours do.
 
@@ -327,8 +365,8 @@ waits when it is at rest, and every run that follows the rule and gives σ infin
 is fair. The exact form is open (§15).
 
 To prove (§14):
-- A protocol that never refuses is live. Its rule is to serve the class that has waited
-  longest.
+- A protocol written by hand that never refuses is live. Its rule is to serve the class that
+  has waited longest. This uses that every class it owes is on one of its own steps.
 - The identity and the copycats are live.
 - If σ and τ are live, so is σ ; τ. Each side's own moves towards the other are accepted by (a),
   so both rules can be followed together, and by the composition lemma the run is fair.
@@ -370,7 +408,7 @@ it acts on the entries of §5, not on A and B.
 ```
 Sched K
   states   d : K → ℕ                    a deadline per class
-  steps    d —(E, c, E′)→ d′            when every k in E and E′ with c ≠ k has d′ k < d k
+  steps    d —(E, c, E′)→ d′            when every k in E and E′ and not in c has d′ k < d k
 
 Fair σ     σ run in step with Sched K_σ
   states   (s, d), starting from (s₀, d) for every d
@@ -483,6 +521,30 @@ Fairness of the environment comes from outside the protocol: compose with an env
 protocol that guarantees it. For example V ; C_fair, where V only accepts 1 and 2, and the
 client C_fair initiates them with one class each and always offers both.
 
+### Negation
+
+- The dual of a signature swaps its two parts: A^⊥ = (A⁺, A⁻).
+- **As a functor.** σ : A ⊸ B initiates A⁻ and B⁺, and so does a protocol B^⊥ ⊸ A^⊥. So the
+  same transition system can be read either way, and reading it the other way keeps it live.
+  This needs no forks or joins.
+- **As a morphism.** `n_A : A ⊸ A^⊥` has one state, a fork for each A⁻ event, a join for each
+  A⁺ event, and no classes. A fork against a join is a relay, so `n_A ; n_{A^⊥}` is the
+  identity, and A and A^⊥ are isomorphic.
+- So among all protocols the types do not enforce direction: any σ : A ⊸ B can be turned around
+  into a protocol B ⊸ A.
+- `n_A` is not live, because it takes each a⁺ only in a join. Turning a live protocol around
+  with it does not keep it live. So the difference between initiating and receiving is kept by
+  liveness.
+- Composing with `n_A` turns "one side initiates" into "both must agree", which is a rendezvous.
+  It is a building block like the T of §11: its composites are shown live case by case.
+- In cc ; σ ; cc every visible step is one-sided, whatever σ is. So forks and joins matter for
+  building blocks, not for the morphisms of the envelope.
+- Related work. Models in which every interface is its own dual: Span(Graph) (Katis, Sabadini,
+  Walters), interaction categories (Abramsky, Gay, Nagarajan), and Selinger's autonomous
+  categories with A ≅ A*. The signatures (A⁻, A⁺) and the convention for ⊸ are those of the Int
+  construction (Joyal, Street, Verity). Whether the live protocols form such a construction over
+  input-enabled processes has not been checked (§15).
+
 ## 11. Atomic specifications
 
 A sequential type T gives, for each state and operation, the possible results and next states.
@@ -526,9 +588,8 @@ Hold is the proposal (§15).
   - α″ : (∂α/β)^⊥ ⊸ α°/β and β″ : α°/β ⊸ ∂β/α, where A^⊥ = (A⁺, A⁻);
   - an output the partner consumes is a one-sided own move on the shared interface, which
     composition hides. This embeds IOA composition followed by hiding of the shared actions;
-  - IOA composition itself keeps a shared output visible. For that, the receiver would
-    re-export the output with a relay, in the same step. This replaces the all-own pair of an
-    earlier plan and is still to be worked out (§15);
+  - IOA composition itself keeps a shared output visible. That is a fork of the sender: one
+    step seen by the partner and by the outside. The details are still to be worked out (§15);
   - inputs are Env moves, and internal actions are ɛ[k];
   - IOA's partition gives the class of each step, for outputs and internal actions; a task
     may mix outputs on both sides and internal actions;
@@ -554,7 +615,7 @@ Hold is the proposal (§15).
 
 | Stage | Coalgebra |
 |---|---|
-| protocol | S → Pd(G_{(K+1)×(L+1)} S), with `en` on states |
+| protocol | S → Pd(G_{P(K)×(L+1)} S), with `en` on states |
 | composite | the same shape over S × T, with classes K_σ + K_τ |
 | classes forgotten | S → Pd(F_L S) |
 | `Fair` | S × D → Pd(F_L(S × D)), with D the deadlines and no classes |
@@ -564,7 +625,7 @@ Hold is the proposal (§15).
 - G_E S = (⇑E ⊗ ⇑S) ⊕ Σ: a system in which every step is an event of E.
 - F_L = G_{L+1}: a system with visible labels L and one silent step.
 - Σ = {↺, ✓}
-- The events of a protocol are (K + 1) × (L + 1): a class or none, and a visible label or
+- The events of a protocol are P(K) × (L + 1): a set of classes, and a visible label or
   silence. Classes appear there and nowhere else: F and G do not mention them.
 
 ## 14. Proof obligations
@@ -572,10 +633,11 @@ Hold is the proposal (§15).
 1. Composition lemma: the fair runs of σ ; τ are the pairs of fair runs that agree on B (§5),
    for arbitrary protocols. Refinement preserved by composition follows.
 2. Realization theorem: `traces (louden (Fair σ))` equals the fair traces of σ (§9).
-3. Laws: composition never produces a mixed pair and preserves the two rules of §3; the
-   identity is neutral and composition is associative, up to renaming classes.
-4. Live protocols (§7): a protocol that never refuses is live; the identity and the copycats
-   are live; live protocols are closed under composition.
+3. Laws: composition preserves the rule of §3; the identity is neutral and composition is
+   associative, up to renaming classes; `n_A ; n_{A^⊥}` is the identity (§10); the protocols
+   without forks and joins are closed under composition (§1).
+4. Live protocols (§7): a protocol written by hand that never refuses is live; the identity
+   and the copycats are live; live protocols are closed under composition.
 5. A live protocol is free of magic: every finite run extends to a fair one.
 6. Each copycat is idempotent.
 7. Atomic specifications: T ; cc is live and has the atomic traces, with the progress the
@@ -592,32 +654,17 @@ accepts it and can never be at rest afterwards (§3).
 - The exact form of condition (b) of §7. Candidates: a strategy for σ's own moves; or a
   restriction of σ's own moves together with a progress measure that inputs cannot increase.
   Either is harder to state in Rocq than "accepts everything".
-- One class per step, or a set. This plan assumes at most one, which matches IOA. A set is
-  needed only if joins come back (next item). The choice concerns a protocol's labels and their
-  composition, and nothing underneath.
-- Mixed pairs as a larger model. Protocols would be labelled by the full product, joins and
-  all-own pairs included, with the protocols over [A & B] as a sub-class closed under
-  composition. Since a refusal discards (§3), a join has a defined meaning, and a protocol that
-  uses one is a building block that is not live, like T. Not decided.
-  - Gains: composition is defined once, on the product (see the item on [A & B] below), and an
-    IOA broadcast is one step again.
-  - Costs: a join has two initiators, so a step carries a set of classes. A same-sign pair of a
-    composite is then not always a relay: σ's (a⁻, b⁺) against τ's join (b⁺, c⁻) gives
-    (a⁻, c⁻), which σ owes and which needs the C side. So the sub-class has to be defined by
-    two conditions, labels in [A & B] and a class only on own or silent steps.
-  - In cc ; σ ; cc every visible step is one-sided, whatever σ is. So mixed pairs would matter
-    for building blocks only.
+- Whether protocols written by hand are restricted: a class only on moves the protocol
+  initiates, and at most one class on a step, as in IOA. Composites satisfy neither, so these
+  would be conditions on base protocols only.
+- Whether the live protocols form an Int construction over input-enabled processes (§10).
 - How an explicit ↺ transition of one component composes.
 - Infinitely many classes enabled at once. "Serve the class that has waited longest" (§7) needs
   the classes to be countable.
 - The behaviour of T on a call it cannot serve yet (§11). Hold is the proposal.
 - A simulation rule for ⊑ on classed protocols, in which deadlines are not chosen by hand
   (candidate: a simulation with a map between classes).
-- How composition is defined on [A & B], which in Rocq is the flattened product signature
-  `[A && B]`: by the drafts' Approach I or II, or by embedding into the full product
-  [A]×[B] + [A] + [B] and showing that no mixed pair results (roadmap). The table itself is the
-  drafts': ((a,b),(b,c)) ↦ (a,c), ((a,b), b) ↦ a, (b, (b,c)) ↦ c, (b,b) ↦ ε.
-- The IOA embedding of a shared output that stays visible after composition (§12).
+- The IOA embedding of a shared output that stays visible after composition, as a fork (§12).
 
 ## 16. Alternatives considered
 
@@ -691,8 +738,11 @@ Set aside, with the reason:
 - **`Atomic(T)` as a primitive construction.** It must be T composed with the copycat (§11).
 - **One task per base protocol.** IOA automata have several tasks over shared state.
 - **A global class set, or classes in the signatures.** Classes belong to the protocol (§2).
-- **Mixed pairs.** A join is a refusal in disguise, and adds a step with two initiators.
-  All-own pairs were sound, and were removed with them on 2026-12-11 (§1).
+- **Labels without forks and joins** (the drafts' [A & B]; the model from 2026-12-11 to
+  2026-12-15). Every pair is a relay, a step has one initiator and at most one class, and the
+  label says who initiates. Set aside because forks and joins give negation as a morphism, a
+  join has a defined meaning as a refusal, and composition on the full product needs no argument
+  about signs. It remains as a sub-class closed under composition (§1).
 - **Per-class divergence markers** (worked out 2026-11-25 to 2026-11-30). The goal was to
   observe divergence of one class or agent while the rest of the system continues. Making it
   compositional needed agents named by the signatures and shared across interfaces, hiding as
@@ -713,8 +763,8 @@ Kept for later:
 The implementation plan is in [fairness-roadmap.md](fairness-roadmap.md). In short:
 
 1. Existing files, in dependency order: SilLTS, VisLTS, Traces, Refinement and Simulation have
-   ✓. SilLTS, VisLTS, Refinement and Simulation also have silent kinds, which are to be removed
-   again; then TraceExamples.
+   ✓. The silent kinds are being removed again: SilLTS is done, VisLTS is in progress, and
+   Refinement and Simulation follow; then TraceExamples.
 2. New files at the level of a single label set: sequences and observations; classed systems,
    the fairness predicate and refinement; the scheduler, `Fair` and the realization theorem.
 3. Signatures and protocols: [Sig.v](Sig.v), label composition, protocols, composition and its
