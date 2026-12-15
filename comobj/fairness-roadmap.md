@@ -1,12 +1,12 @@
 # Fairness: Rocq roadmap
 
-Status (2026-12-15): decision 9 removes the silent kinds from the transition systems, in a
-second visit to [SilLTS.v](SilLTS.v), [VisLTS.v](VisLTS.v), [Refinement.v](Refinement.v) and
-[Simulation.v](Simulation.v) (steps 4, 5, 7 and 8 below). SilLTS is done, in commit ccebad9, and
-`make` reports `comobj/SilLTS.vo` as up to date. VisLTS is in progress, with uncommitted
-changes. Refinement and Simulation still have kinds. [LCoalg.v](LCoalg.v) and
-[Traces.v](Traces.v) are not affected, and [Exception.v](Exception.v) is no longer needed.
-[TraceExamples.v](TraceExamples.v) (step 9) has not been updated since 2026-10-28.
+Status (2026-12-15): steps 1 to 8 are done. The second visit of decision 9 is finished:
+[SilLTS.v](SilLTS.v), [VisLTS.v](VisLTS.v), [Refinement.v](Refinement.v) and
+[Simulation.v](Simulation.v) have no silent kinds (commits ccebad9 and a84291c). `make` reports
+the nine comobj files of `_CoqProject` as up to date, and none of them has an `Admitted`. The
+last traces of the kinds are gone too, in changes not yet committed: VisLTS.v no longer imports
+Exception.v, and Simulation.v no longer declares `Kα` and `Kβ`. Step 9 has no file any more,
+because TraceExamples.v was removed in commit 72c9e02. Step 10 is the next step with work to do.
 
 History: written 2026-11-26; reorganized 2026-11-27 for a single pass, with decisions 1 to 3;
 2026-11-28, fobs as the grounding notion; 2026-11-30, decision 4 (per-class divergence dropped);
@@ -30,12 +30,10 @@ order to build it.
   `_CoqProject` order. Every decision that affects a file's contents is settled before the pass
   reaches that file.
 - ✓ went straight into `Tsil`, `Tvis` and `Tr`, with no temporary trace type. The silent kinds
-  added in the same visit are the exception to "opened once": decision 9 removes them, in a
-  second visit to SilLTS, VisLTS, Refinement and Simulation.
-- During the second visit the build is broken downstream of [SilLTS.v](SilLTS.v) until each
-  file has been updated, in order. Compile file by file, e.g.
-  `perl -e 'alarm 590; exec @ARGV' make comobj/VisLTS.vo`. After step 9 the whole existing
-  development builds again.
+  added in the same visit were the exception to "opened once": decision 9 removed them, in a
+  second visit to SilLTS, VisLTS, Refinement and Simulation, which is finished.
+- The existing development builds. Compile new files one at a time under a time limit, e.g.
+  `perl -e 'alarm 590; exec @ARGV' make comobj/Simulation.vo`.
 
 ## Principles
 
@@ -149,7 +147,8 @@ order to build it.
      [SilEvents.v](SilEvents.v). `Tvis E S` does not change.
    - This is the shape from before the exception type (commit 6b5b39a) with ✓ added. It is not a
      plain revert: ✓ and the order of the cases (decision 3) came later and stay. It is the
-     current files with `Exc (option K) E` replaced by `Sil E`.
+     files of 2026-12-14 with `Exc (option K) E` replaced by `Sil E`, and was done on 2026-12-15
+     (steps 4, 5, 7 and 8).
    - A system with classes is a visible system over the events `C * Sil L`: a class component,
      and a visible label or ɛ. `(c, 'x)` is a visible step and `(c, ɛ)` a silent one. For at
      most one class per step, C is `option K`.
@@ -238,17 +237,19 @@ order to build it.
   `graded_exc_ext`; `ExcBase` with its category laws; `ExcExt`, the faithful functor
   `ExcBase` → `SET` sending (K, E) to `Exc (option K) E`; `ExcEmb`, the embedding of plain maps
   as a functor from `Prod SET SET`.
-- Since decision 9, no file of the pass imports it once steps 4 and 5 are redone. Whether it
-  stays in the repository and in `_CoqProject` is not decided.
+- Since decision 9 nothing uses it, and no file imports it any more. It is still in the
+  repository and in `_CoqProject`, and is still compiled. Whether it stays is not decided.
 
-### Step 2: [SilEvents.v](SilEvents.v) (nothing to do)
+### Step 2: [SilEvents.v](SilEvents.v) (done)
 
 - The change planned here, replacing the inductive `Sil` by an abbreviation over `Exc`, is
   cancelled by decision 9.
-- The file is used as it is; it has not changed since commit 6b5b39a. It provides `Sil` with
-  `'x` and ɛ, the category `SilEvents` whose morphisms are maps E → Sil E′, and the product
-  `silProd`. It is the label category of [SilLTS.v](SilLTS.v) again (step 4), and
-  [Sig.v](Sig.v) already uses it.
+- The file was adjusted on 2026-12-15: `Sil`, its constructors and the notations `⇑` and `'x`
+  moved out of the module `SilentEventsBase` to the top level, and `id` and `compose` became
+  plain definitions.
+- It provides `Sil` with `'x` and ɛ, the category `SilEvents` whose morphisms are maps
+  E → Sil E′, and the product `silProd`. It is the label category of [SilLTS.v](SilLTS.v)
+  (step 4), and [Sig.v](Sig.v) uses it.
 
 ### Step 3: [LCoalg.v](LCoalg.v) (done, unchanged)
 
@@ -262,19 +263,14 @@ order to build it.
   `LCoalg SilEvents TsilF`; the notations for ✓ and ↺; `sil_star`, `sil_plus`, `diverges` and
   `sil_loop`; `sil_star_preorder`, `sil_star_step` and `sil_plus_trans`.
 
-### Step 5: [VisLTS.v](VisLTS.v) (done with kinds; second visit in progress)
+### Step 5: [VisLTS.v](VisLTS.v) (done)
 
-- Current state, compiled: `Tvis E S` with the ✓ summand; `TvisF`; `Tsil_copair`, `tvis_tsil`,
-  `tsil_tvis`; `vis_step`, `vstep`, `Φ_louden` and `louden`, which splice every silent step
-  whatever its kind and pass ✓ through; the `louden_*` lemmas, including `louden_done`;
-  `louden_loud`, `louden_idem`.
-- Second visit (decision 9): `Tvis` and `TvisF` do not change. Everything that mentions `Tsil`
-  loses the kind type and has one silent case where it now has two: `Tsil_copair`, `tvis_tsil`,
-  `tsil_tvis`, `VisLTS_to_SilLTS`, `vis_step`, `vstep`, `Φ_louden`, `louden` and the `louden_*`
-  lemmas. No statement changes otherwise.
+- Written and compiled, with the second visit of decision 9 done in commit a84291c: `Tvis E S`
+  with the ✓ summand; `TvisF`; `Tsil_copair`, `tvis_tsil`, `tsil_tvis`; `VisLTS_to_SilLTS`;
+  `vis_step`, `vstep`, `Φ_louden` and `louden`, which splice silent steps and pass ✓ through;
+  the `louden_*` lemmas, including `louden_done`; `louden_loud`, `louden_idem`.
 - `louden` is a least fixpoint by transfinite iteration, so infinite silent branching is
   handled. Step 12 relies on this.
-- Compiles when: VisLTS builds.
 
 ### Step 6: [Traces.v](Traces.v) (done)
 
@@ -284,22 +280,19 @@ order to build it.
   `Tr_unfold` and `Tr_fold` with their pre-continuity; `Tr_ana` and its uniqueness.
 - `λ_Tvis_set`, `set_Tvis`, `Φ_traces`, `traces_at` and `traces` with ✓; `traces_at_mem` and
   `traces_at_coind` have the ✓ case.
-- Not affected by decision 9: it works on visible systems and mentions no silent step. It only
-  has to be rebuilt after step 5.
+- Not affected by decision 9: it works on visible systems and mentions no silent step. It is
+  rebuilt against the current VisLTS.
 
-### Step 7: [Refinement.v](Refinement.v) (done with kinds; second visit to do)
+### Step 7: [Refinement.v](Refinement.v) (done)
 
-- Current state, compiled: `refines` as inclusion of `traces (louden α)` in `traces (louden β)`,
-  for systems over the same events and any two kind types, with `refines_refl` and
-  `refines_trans`.
-- Second visit (decision 9): `α : SilLTS E Sα` and `β : SilLTS E Sβ`, with no kind types.
-- Compiles when: Refinement builds.
+- Written and compiled: `refines` as inclusion of `traces (louden α)` in `traces (louden β)`,
+  for `α : SilLTS E Sα` and `β : SilLTS E Sβ`, with `refines_refl` and `refines_trans`. The kind
+  types went in commit a84291c.
 
-### Step 8: [Simulation.v](Simulation.v) (done with kinds; second visit to do)
+### Step 8: [Simulation.v](Simulation.v) (done)
 
-- Current state, compiled: the game `simF_` and the simulation `sim_`, `sim`, between systems
-  over the same events and any two kind types, as for `refines`. Silent steps of any kind count
-  as silent.
+- Written and compiled: the game `simF_` and the simulation `sim_`, `sim`, between two silent
+  systems over the same events. The kind types went in commit a84291c.
 - The ✓ clause: when α offers ✓ at `sα`, β must reach a state offering ✓ by silent steps,
   `exists sβ', β ⊢ sβ -ɛ*-> sβ' /\ β ⊢ sβ' -✓->`. This is the same latitude the visible clause
   gives β. Nothing is required afterwards, since nothing follows ✓. Requiring ✓ at `sβ` itself
@@ -307,17 +300,14 @@ order to build it.
 - `sim_sil_star`, `sim_div_divpres`, `sim_divpres`, `soundness_at`, and `soundness`: a
   simulation gives `refines`. The ✓ case of `soundness_at` follows α's silent path with
   `sim_sil_star` and uses the ✓ clause at the pair reached.
-- Second visit (decision 9): the kind types `Kα` and `Kβ` go, and a silent step is ɛ. The
-  game, the ✓ clause and the lemmas keep their statements.
-- Compiles when: Simulation builds.
 
-### Step 9: [TraceExamples.v](TraceExamples.v)
+### Step 9: TraceExamples.v (no file)
 
-- Not updated since 2026-10-28, and not listed in `_CoqProject`. It is updated once, after the
-  second visit, so it never sees the kinds.
-- Re-prove the examples with ✓ in the shapes. Their systems have no ✓ transitions, so their
-  trace sets should not change.
-- Compiles when: the whole existing development builds again and the probes pass.
+- The file was removed from the repository in commit 72c9e02 (2026-12-13), and its compiled
+  leftovers were deleted on 2026-12-15. The last version is
+  `git show 72c9e02^:comobj/TraceExamples.v`; it predates ✓.
+- Whether the examples are rewritten against the current files is not decided. If they are:
+  their systems have no ✓ transitions, so their trace sets should not change.
 
 ### Step 10: new file, sequences and observations (placeholder `Sequences.v`)
 
@@ -465,19 +455,19 @@ order to build it.
 
 ## `_CoqProject` order after the pass
 
-SilEvents, Sig, LCoalg, SilLTS, VisLTS, Traces, Refinement, Simulation, TraceExamples, sequences
-and observations, classed systems and fairness, the scheduler, label composition, protocols and
+SilEvents, Sig, LCoalg, SilLTS, VisLTS, Traces, Refinement, Simulation, sequences and
+observations, classed systems and fairness, the scheduler, label composition, protocols and
 composition, the composition lemma, live protocols, copycats and atomic specifications, examples
 and embeddings.
 
 Today the comobj entries are SilEvents, Exception, Sig, LCoalg, SilLTS, VisLTS, Traces,
-Refinement and Simulation. Exception.v can stay where it is: nothing after it will import it.
+Refinement and Simulation. Nothing imports Exception.v, so its entry can go whenever the file
+does.
 
 ## Risks
 
-- The second visit (steps 4, 5, 7 and 8) reopens finished files. It removes cases and changes no
-  statement, but every proof that takes a silent label apart has to be touched again.
-- Step 9 touches the last existing file that uses `Tvis` or `Tr`, TraceExamples.
+- There are no examples in the repository at the moment (step 9), so nothing exercises `louden`
+  and `traces` on a concrete system.
 - The bridge lemma (step 10) relates a transfinite least fixpoint (`louden`) to sequences, and
   may be the hardest proof before step 12. It can stay admitted without blocking steps 11
   and 12.

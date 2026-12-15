@@ -92,7 +92,7 @@ Section SIMF.
 End SIMF.
 
 Section SIM.
-  Context {E : Type} {Kα Sα Kβ Sβ : Type} {Sα_po : PPoset Sα} {Sβ_po : PPoset Sβ}.
+  Context {E : Type} {Sα Sβ : Type} {Sα_po : PPoset Sα} {Sβ_po : PPoset Sβ}.
 
   Definition sim_ 
     (α : Sα -> convex_set (Tsil E Sα)) 

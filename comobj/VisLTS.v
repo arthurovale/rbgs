@@ -15,8 +15,6 @@ Import ListNotations.
 
 Require Import Stdlib.Logic.FunctionalExtensionality.
 
-Require Export comobj.Exception.
-
 Require Import comobj.LCoalg.
 Require Import comobj.SilLTS.
 
