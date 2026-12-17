@@ -1,25 +1,36 @@
 # Fairness: Rocq roadmap
 
-Status (2026-12-15): steps 1 to 8 are done. The second visit of decision 9 is finished:
+Status (2026-12-17): steps 1 to 8 are done. The second visit of decision 9 is finished:
 [SilLTS.v](SilLTS.v), [VisLTS.v](VisLTS.v), [Refinement.v](Refinement.v) and
 [Simulation.v](Simulation.v) have no silent kinds (commits ccebad9 and a84291c). `make` reports
 the nine comobj files of `_CoqProject` as up to date, and none of them has an `Admitted`. The
-last traces of the kinds are gone too, in changes not yet committed: VisLTS.v no longer imports
-Exception.v, and Simulation.v no longer declares `Kα` and `Kβ`. Step 9 has no file any more,
-because TraceExamples.v was removed in commit 72c9e02. Step 10 is the next step with work to do.
+last traces of the kinds went in commit 03ee53e: VisLTS.v no longer imports Exception.v, and
+Simulation.v no longer declares `Kα` and `Kβ`. Step 9 has no file any more, because
+TraceExamples.v was removed in commit 72c9e02. Step 10 is the next step with work to do.
+Decision 12 (2026-12-17) changes steps 13, 15 and 16 and adds step 17, the \*-autonomous
+structure. None of these has been started.
+Decision 13 (2026-12-17) factors the model into three layers. It changes what steps 13 to 19
+contain, and not their order.
+Decision 14 (2026-12-17) states the first two layers without fairness, and amends
+decision 10.
 
 History: written 2026-11-26; reorganized 2026-11-27 for a single pass, with decisions 1 to 3;
 2026-11-28, fobs as the grounding notion; 2026-11-30, decision 4 (per-class divergence dropped);
 2026-12-10, decision 5, which removes the path type, fobs on runs and the fair simulation from
 the main line, and moves `Fair` from a deferred track onto it; 2026-12-11, decision 6 (no mixed
 pairs, so [Sig.v](Sig.v) goes back to its earlier label set) and decision 7 (no protocol is
-required to accept anything; being live is a property, with its own step 17); 2026-12-13,
+required to accept anything; being live is a property, with its own step, now 18); 2026-12-13,
 decision 8 (`refines` relates systems with different kind types); 2026-12-14, decision 9 (the
 transition systems have no kinds, and a system with classes is a visible system whose events
 carry them; this supersedes decisions 1, 2 and 8) and decision 10 (the class is recorded on
 each step and `en` is part of the record; formerly open decision 3); 2026-12-15, decision 11
 (the labels are the full product, with forks and joins; this supersedes decision 6 and settles
-open decisions 4, 8 and 10).
+open decisions 4, 8 and 10); 2026-12-17, decision 12 (signatures with neutral events, an arrow
+as a protocol on A^⊥ ⊗ B, the operations ⊗ and ⅋ on protocols, and the \*-autonomous structure
+as step 17, which renumbers the later steps; a compact closed version that changed composition
+was written the same day and set aside) and decision 13 (three layers: processes, protocols
+and fair protocols; the steps keep their numbers) and decision 14 (the first two layers are
+stated without fairness; the condition of decision 10 that ties ✓ to `en` is dropped).
 
 This file is the companion to the plan, which describes the design; this file says in which
 order to build it.
@@ -48,7 +59,11 @@ order to build it.
 - Steps 3 to 12 work at the level of communicating objects: a single label set and a coalgebra,
   with no signatures and no arrow A ⊸ B. Fairness, the scheduler and `Fair` are general
   infrastructure for labelled transition systems with classes. Signatures, composition and live
-  protocols come after (steps 13 to 17).
+  protocols come after (steps 13 to 18).
+- From step 13 on the work follows the three layers of decision 13. An operation is defined
+  once, for processes, over event types that may carry more than the label, so that the steps
+  of a fair protocol, whose events also carry classes, come from the same definition.
+  Polarity appears only in [Sig.v](Sig.v) and in what is stated with it.
 - State things over `α : S -> convex_set (Tsil E S)` where possible, as `sil_star` and
   `diverges` already do, rather than over the `SilLTS` record.
 - There are no runs as data. Label sequences are elements of `Tr`, obtained with the existing
@@ -104,7 +119,7 @@ order to build it.
 4. Per-class divergence is dropped.
    - Classes serve fairness only and are never observed. Observations are fair traces with ✓
      and ↺ (divergence of the whole system), so refinement needs no relabelling map.
-   - The paper's per-agent ÷ is recovered at the embedding (step 19). Fair traces already show
+   - The paper's per-agent ÷ is recovered at the embedding (step 20). Fair traces already show
      which calls are never answered.
    - Consequences: there are no markers anywhere and `Tr` needs no marker summand.
    - See plan §16 for what was tried.
@@ -120,6 +135,8 @@ order to build it.
      the way to prove refinement, and the deferred track (its `Fair` is now step 12).
    - ✓ has a single source: it is a transition of the coalgebra, present exactly at the states
      at rest. The earlier "run that stops by choice" is gone.
+   - These two are not the three layers of decision 13. Both belong to its third layer: the
+     fair protocols, and their realization.
 6. Superseded by decision 11 (2026-12-15). From 2026-12-11 the labels of σ : A ⊸ B were the
    drafts' [A & B], one-sided events and relays only. In Rocq that is `[A && B]`, the flattened
    product signature (A⁻ && B⁻) + (A⁺ && B⁺), which [Sig.v](Sig.v) had before commit 9f3c175
@@ -170,6 +187,7 @@ order to build it.
     - Conditions: every class on a step leaving s is in `en s`, and ✓ is offered at s iff `en s`
       is empty. The converse of the first is not required: in a composite, a class whose move
       the other side refuses is enabled with no step carrying it.
+    - The second condition is dropped by decision 14, which derives ✓ from `en`.
     - Neither piece can be derived in a composite. The class of a visible step is not
       determined by its label, because one label can come from either component. `en` is not
       determined by the steps, because a refused move leaves none.
@@ -198,6 +216,74 @@ order to build it.
       or silent steps, are a sub-class closed under composition (plan §1). Whether it is defined
       in Rocq is open decision 12.
     - This supersedes decision 6 and settles open decision 10.
+12. Signatures have a third part, and an arrow is a protocol on one signature (2026-12-17, plan
+    §1 and §10).
+    - A signature is (A⁻, A⁺, A^·): the events initiated by the client, those initiated by the
+      provider, and the neutral events, which have a part initiated by each. A signature
+      written by hand has no neutral events.
+    - A ⊗ B has the events `[A] && [B]`. A pair of two − events is −, a pair of two + events is
+      +, and every other pair is neutral. A^⊥ exchanges − and + and has the same events. The
+      unit has no events.
+    - A protocol is defined on one signature X, with events `set K * Sil [X]`. An arrow A ⊸ B
+      is a protocol on A^⊥ ⊗ B. Its label set is `[A] && [B]`, as before. For signatures
+      written by hand, the + events are A⁻, B⁺ and the forks, the − events are A⁺, B⁻ and the
+      joins, and the neutral events are the relays.
+    - Composition does not change: a step of σ alone, a step of τ alone, or one of each
+      synchronized on B.
+    - Protocols have two operations that put them side by side. Both have the steps of σ and
+      the steps of τ. σ ⊗ τ also joins a step of each when both touch their targets, and σ ⅋ τ
+      when both touch their sources. On signatures the two are the same operation.
+    - Goal: the protocols form a \*-autonomous category (step 17). It is not compact closed.
+      The structure was worked out by hand and is not taken from the literature (plan §10).
+    - `live` stays a property of an arrow, with a neighbour on each side. The unit and counit
+      are not live. Whether live protocols are closed under ⊗ or ⅋ is open decision 14.
+    - Set aside the same day: a compact closed version, with one operation that joins any two
+      steps, and a fourth kind of step in composition (plan §16).
+    - How signatures are represented in Rocq is open decision 13.
+13. The model has three layers (2026-12-17, plan §0).
+    - Processes: a signature is a set of events, and a process is a transition system over
+      it. An arrow from E to F is a process over `E && F`. Composition, the identity, the
+      side-by-side operations and all their laws are defined and proved here.
+    - Protocols: a signature is a set of events with a polarity for each. Polarity adds no
+      arrows and no operations, only what is stated with it: the dual, the kinds of pairs,
+      accepting every move of a neighbour, the protocols without forks and joins, the stalling
+      copycat and sequential objects.
+    - Fair protocols: the steps carry classes and the states carry `en` (decision 10). The
+      operations are those of processes with the classes carried along. Fairness, fair
+      refinement, the composition lemma, `Sched` and `Fair`, the rest of `live` and the fair
+      copycat are here.
+    - A fair protocol with no classes has the traces of the protocol under it. This is a
+      lemma (decision 14).
+    - Forgetting classes and forgetting polarities commute with every operation. The two
+      refinements are not related by forgetting classes (plan §0).
+    - The signatures of processes are the objects of `SilEvents`. Its product `&&` gives the
+      pairs and its sum `+` the event type without pairs. Both are already in
+      [SilEvents.v](SilEvents.v).
+    - The steps by layer. Processes: steps 2 to 10, 14, the first part of 15, and 17.
+      Protocols: step 13 and parts of 18 and 19. Fair protocols: steps 11 and 12, the second
+      part of 15, 16, the rest of 18 and 19, and 20.
+    - The steps keep their numbers and their order. Whether the order of work should follow
+      the layers is open decision 16.
+14. The first two layers are free of fairness (2026-12-17, plan §0).
+    - A process, and so a protocol, may stop after any finite run. Its traces are its finite
+      visible sequences, each followed by ✓, its infinite ones, and its divergences. These
+      layers have no ✓ to place, no `en` and no notion of being at rest.
+    - Being at rest and the restriction of ✓ belong to fair protocols: a fair protocol is at
+      rest at s when `en s` is empty, and its sequences end with ✓ only there.
+    - This amends decision 10. The record of a classed system keeps the condition that every
+      class on a step leaving s is in `en s`. The condition that ✓ is offered at s iff `en s`
+      is empty goes: the fair semantics reads `en`, and the ✓ of the stored system is not
+      used.
+    - Forgetting classes (decision 9) then gives the protocol under a fair protocol with no
+      adjustment.
+    - Trace refinement of processes is preserved by composition, by merging traces and with
+      no fairness. It is proved before the fair layer.
+    - Lemma: a fair protocol with no classes has the traces of the protocol under it.
+    - How the ✓ case of `Tsil` and `Tvis` is treated in the first two layers is open
+      decision 15.
+    - Set aside (plan §16): ✓ placed by the author with traces as they are, which needs
+      fairness to compose; and ✓ placed by the author with unfinished runs observed, as in
+      CSP.
 
 ### Still open
 
@@ -215,18 +301,49 @@ order to build it.
 5. Settled on 2026-12-13 (decision 8), and moot since decision 9. The numbers of the other open
    decisions are kept.
 6. How an explicit ↺ transition of one component composes (plan §15). Settle it before step 15.
-7. Whether class sets are required to be countable (plan §15). Only step 17 needs it.
+7. Whether class sets are required to be countable (plan §15). Only step 18 needs it.
 8. Settled on 2026-12-15: the plain table on the product (decision 11).
 9. The exact form of the second condition of `live` (plan §7, §15). It is a game: the protocol
    must be able to keep its run fair whatever its neighbours do. Candidates: a strategy for the
    protocol's own moves; or a restriction of its own moves together with a progress measure that
-   inputs cannot increase. Settle it before step 17.
+   inputs cannot increase.
+   A third candidate is not a game (plan §15): `live` relative to a set of providers on each
+   interface, defined by orthogonality. A provider and a client are orthogonal when their
+   composite is free of magic. Closure under composition then needs only the laws of
+   composition. It makes an object a signature with such a set, it says nothing below fair
+   protocols, so the first condition of `live` stays, and which sets to take is not worked
+   out.
+   Settle it before step 18.
 10. Settled on 2026-12-15: forks and joins are part of the model (decision 11).
 11. Whether protocols written by hand are restricted: a class only on moves the protocol
     initiates, and at most one class on a step (plan §15). Settle it before step 15.
 12. Whether the sub-class without forks and joins is defined in Rocq, with the label set
     `[A && B]` and its inclusion into `[A] && [B]` (decision 11). It is needed only if results
     are wanted for that sub-class.
+13. How signatures are represented (decision 12). Settle it before step 13.
+    - Three types, with `[A]` their sum. Then `[A ⊗ B]` is only isomorphic to `[A] && [B]`, by
+      regrouping fifteen summands, and `[A^⊥]` is only isomorphic to `[A]`.
+    - One type of events with a polarity function into a type with three elements. Then
+      `[A ⊗ B]` is `[A] && [B]` and `[A^⊥]` is `[A]` by definition, and the polarity of a pair
+      is computed. This is the recommendation.
+      It is also what decision 13 needs: forgetting polarities then commutes with ⊗ and with
+      the dual by definition.
+14. Whether live protocols are closed under ⊗ or ⅋, and what `accepts` asks on an interface
+    that is a tensor (plan §15). Only step 18 needs it.
+15. How the first two layers treat the ✓ case of `Tsil` and `Tvis` (decision 14). The shapes
+    have it (decision 3), and these layers give it no meaning. Settle it before steps 11
+    and 15.
+    - A process is a system that offers ✓ at every state. Then `traces` and `refines` apply as
+      they are, and the operations preserve the property.
+    - Or a process is any system, and its traces are those of the system with ✓ added at
+      every state.
+    - Either way the fair layer needs the opposite operation: from a classed system and `en`,
+      the system that offers ✓ exactly where `en` is empty. The sequences of step 11 and
+      `Fair` are taken from that one.
+16. Whether the order of work follows the layers (decision 13): the process steps 14, the
+    first part of 15, and 17; then step 13 and the protocol parts; then the fair ones. The
+    process steps depend only on steps 2 to 8, so they can be done before or after steps 10
+    to 12. The numbering keeps the order from before the layers.
 
 ## The pass
 
@@ -329,13 +446,16 @@ order to build it.
 
 ### Step 11: new file, classed systems and fairness (placeholder `Fairness.v`)
 
-- Classed systems, following decision 10: a record with a visible system over `C * Sil L`,
-  `en : S -> set K` and the two conditions, parametrized by `serves : C -> K -> Prop`. How the
-  conditions treat the bottom state is fixed here.
+- Classed systems, following decisions 10 and 14: a record with a visible system over
+  `C * Sil L`, `en : S -> set K` and the condition that every class on a step is enabled,
+  parametrized by `serves : C -> K -> Prop`. How the condition treats the bottom state is
+  fixed here.
+- The system at rest: from a classed system, the one that offers ✓ exactly where `en` is
+  empty (open decision 15). The ✓ of the stored system is not used.
 - The constructor from a system and a class map on its labels, for systems written by hand.
 - Forgetting classes: `snd` mapped over the events, then the conversion of step 10, giving a
   silent system over L.
-- Entries (E, c, v) and the sequences of a classed system: its `traces` as a visible system,
+- Entries (E, c, v) and the sequences of a classed system: the `traces` of its system at rest,
   with `en` of the state each step leaves paired into the event. This is a relabelling that
   depends on the state.
 - `fair`: the sequence ends with ✓ or ↺, or every class is infinitely often served or not
@@ -344,7 +464,7 @@ order to build it.
 - Refinement ⊑ as inclusion of fair traces, for classed systems with the same labels and any
   class types; reflexivity and transitivity.
 - Lemmas: fairness is closed under suffixes; with no classes every sequence is fair and the
-  fair traces are `traces (louden _)` of the system with its classes forgotten.
+  fair traces are the traces of the process obtained by forgetting the classes (decision 14).
 - Compiles when: the file builds.
 
 ### Step 12: new file, the scheduler (placeholder `Sched.v`)
@@ -353,8 +473,8 @@ order to build it.
 - `Sched K`: states `K -> nat`; a step labelled (E, c, E′) requires a smaller deadline for
   every class in E and E′ that c does not serve.
 - `Fair`: the classed system run in step with `Sched`, started from every deadline function,
-  with ✓ as in the system. It is a silent system over L: an event `(c, x)` keeps only `x`. The
-  `trans_pc` obligation.
+  with ✓ where `en` is empty (decision 14). It is a silent system over L: an event `(c, x)`
+  keeps only `x`. The `trans_pc` obligation.
 - Realization theorem, in two parts:
   - the sequences of `Fair α`, with deadlines forgotten, are the fair sequences of α.
     Soundness: an unfair sequence would make a deadline decrease forever. Completeness: take as
@@ -368,74 +488,152 @@ order to build it.
 
 ### Step 13: [Sig.v](Sig.v)
 
-- The label set stays `[A] && [B]` (decision 11). `projL`, `projR`, `destruct_lolli_event`, the
-  lemmas `projL_ProjR_eq` and `projL_projR_eps`, and the `unfold_proj*` tactics are used as they
-  are. Nothing imports Sig.v today.
-- A classifier of labels by kind: one-sided Own (A⁻, B⁺), one-sided Env (A⁺, B⁻), relay, fork
-  and join. It describes protocols written by hand; for a composite the label does not say who
-  initiates (plan §4).
+- Layer: protocols (decision 13). Steps 14 to 17 work on event types and do not need this
+  file.
+- Signatures with three parts (decision 12), in the representation of open decision 13: the
+  events `[A]`, the polarity of an event, the dual A^⊥, the tensor A ⊗ B with its polarity
+  table, and the unit.
+- Today Sig.v has signatures as pairs of types, with `[A]` their sum, `«A»` their product, and
+  a componentwise product and sum of signatures. Nothing imports Sig.v, so it can change
+  freely. What is kept of the category of signatures and of `«A»` is decided in this step.
+- The label set of an arrow stays `[A] && [B]` (decision 11). `projL`, `projR`,
+  `destruct_lolli_event`, the lemmas `projL_ProjR_eq` and `projL_projR_eps`, and the
+  `unfold_proj*` tactics are about `[A] && [B]` and are used as they are.
+- The classification of the labels of an arrow is their polarity in A^⊥ ⊗ B (decision 12). It
+  describes protocols written by hand; for a composite the label does not say who initiates
+  (plan §4).
 - Optional (open decision 12): the label set `[A && B]` of the version before commit 9f3c175,
   with its inclusion into `[A] && [B]`.
 
 ### Step 14: new file, label composition
 
+- Layer: processes (decision 13). The labels are those of `X && B` and `B && Y` for event
+  types X, B and Y. Nothing in this step mentions polarity.
 - The synchronize-and-hide table on the product (decision 11): two labels with the same B move
   give an element of `Sil ([A] && [C])`, made of the A part of the first and the C part of the
   second, which is ɛ when the B move was all there was.
 - On classed events: two steps synchronize on the B move alone. Their class components are not
   compared, since they belong to different class types. The composite step carries the classes
   of both, as a set over K_σ + K_τ.
+- The associativity, symmetry and unit bijections of `&&` and of `+` on event types. They are
+  the product and the sum of `SilEvents`, so they come from its structure. This was in
+  step 13.
 - Optional (open decision 12): labels of `[A && B]` and `[B && C]` compose to a label of
   `[A && C]`.
 
-### Step 15: new file, protocols and composition
+### Step 15: new files, processes and fair protocols with their operations
 
-- Protocols: a record bundling the state type, its order, the class type K_σ, and a classed
-  system over `[A] && [B]` (steps 11 and 13), so its events are `set K_σ * Sil ([A] && [B])`.
-  There is no well-formedness condition beyond decision 10 (see open decision 11). Nothing
-  requires a protocol to accept a move (decision 7).
-- Composition: pairs of states, classes K_σ + K_τ, the three kinds of steps, `en` as the sum, ✓
-  when both sides offer it, no idle steps. A class of one side stays enabled when the other side
-  refuses its move.
-- The identity: one state, relays only, no classes.
-- The negation `n_A : A ⊸ A^⊥`: one state, a fork for each A⁻ event, a join for each A⁺ event,
-  no classes.
-- Lemmas: the composite is a protocol, that is, the conditions of decision 10 are preserved;
-  the identity is neutral and composition is associative, up to renaming of classes;
-  `n_A ; n_{A^⊥}` is the identity.
+Processes (decision 13):
+
+- A process over an event type is a silent system (step 4). An arrow from E to F is a process
+  over `E && F`.
+- Composition: pairs of states, the three kinds of steps, ✓ when both sides offer it, no idle
+  steps. It is written so that an event may carry more than its label (step 14), which is how
+  fair protocols reuse it.
+- Side by side: σ ⊗ τ joins a step of each side when both touch their targets, σ ⅋ τ when both
+  touch their sources, and interleaving joins nothing (decision 12, plan §10).
+- Turning an arrow around: an arrow from E to F read as an arrow from F to E.
+- Relabelling a process along a bijection of events, and the process of a bijection f: one
+  state, a step (x, f x) for each event x. The identity is the process of the identity
+  bijection.
+- The unit and the counit: the identity, relabelled onto another event type.
+- Lemmas: the identity is neutral and composition is associative; composing with the process
+  of a bijection is relabelling along it; turning around reverses composition and exchanges ⊗
+  and ⅋.
+
+Fair protocols (decision 13):
+
+- The record: the state type, its order, the class type K_σ, and a classed system over the
+  events `[X]` of a signature X (steps 11 and 13), so its events are `set K_σ * Sil [X]`. An
+  arrow A ⊸ B is a fair protocol on A^⊥ ⊗ B, with the events `set K_σ * Sil ([A] && [B])`
+  (decision 12). There is no well-formedness condition beyond decision 10 (see open
+  decision 11). Nothing requires a protocol to accept a move (decision 7).
+- The protocol under a fair protocol: its classes and `en` forgotten (step 11). A fair
+  protocol with an empty class type has the traces of the protocol under it (decision 14).
+- Composition, ⊗, ⅋, interleaving and negation: the steps are those of processes. The classes
+  are K_σ + K_τ, a step in which both sides move carries the classes of both, and `en` is the
+  sum, so the result is at rest when both sides are. A class of one side stays enabled when
+  the other side refuses its move.
+- The identity, η_A : 1 ⊸ A^⊥ ⊗ A, ε_A : A ⊗ A^⊥ ⊸ 1 and `n_A : A ⊸ A^⊥`, with no classes. As
+  processes all four are the identity, relabelled onto another event type. In `n_A` the step
+  is a fork for each A⁻ event and a join for each A⁺ event.
+- Forgetting classes and forgetting polarities commute with every operation.
+- Lemmas: the composite, σ ⊗ τ and σ ⅋ τ are fair protocols, that is, the conditions of
+  decision 10 are preserved; the laws of processes hold for fair protocols up to renaming of
+  classes; `n_A ; n_{A^⊥}` is the identity.
 
 ### Step 16: new file, the composition lemma
 
+- Layer: fair protocols (decision 13). The version for processes comes first: the traces of
+  σ ; τ are the merges of a trace of σ and a trace of τ that agree on B, so trace refinement
+  is preserved by composition. It uses no classes and no fairness (decision 14).
 - Merge of sequences, synchronized on B.
 - The fair sequences of σ ; τ are the merges of a fair sequence of σ and a fair sequence of τ
   that agree on B, where a component that moves finitely often ends with its ✓. The lemma is
   stated for arbitrary protocols.
 - Refinement is preserved by composition, so protocols form a category up to refinement.
+- The same for ⊗ and ⅋, with nothing to agree on: the fair sequences of σ ⊗ τ and of σ ⅋ τ are
+  the merges of a fair sequence of σ and a fair sequence of τ, in which two entries are joined
+  only as the operation allows. Refinement is preserved by both.
 
-### Step 17: new file, live protocols
+### Step 17: new file, the \*-autonomous structure
 
+- Layer: processes (decision 13). The laws are proved for processes. Fair protocols get them
+  through step 15, up to renaming of classes.
+- Isomorphism of processes: a bijection of states that preserves the start state, the steps
+  and ✓. For fair protocols it comes with a bijection of classes and preserves `en`. It
+  implies equal traces, and equal fair traces. The laws of this step are stated up to it,
+  like those of step 15.
+- ⊗ preserves identities and composition: id_A ⊗ id_B = id_{A ⊗ B}, and
+  (σ ; σ′) ⊗ (τ ; τ′) = (σ ⊗ τ) ; (σ′ ⊗ τ′). The same for ⅋, by turning arrows around.
+- Interleaving preserves composition, and preserves identities for `+`, the event type without
+  pairs.
+- The associativity, symmetry and unit bijections of step 14, as processes of bijections, are
+  natural and coherent, so ⊗ is a symmetric monoidal structure, and so is interleaving with
+  `+`. By the relabelling lemma of step 15, most of this reduces to relabellings and to
+  equations between bijections of events.
+- `curry`: a process over `(C && A) && B` read as one over `C && (A && B)`, a relabelling along
+  associativity. It is compatible with composition in C, in B and in A (the three equations of
+  plan §10). With turning around, and with the unit as dualizing object, this makes the
+  processes a \*-autonomous category.
+- With step 16, the structure passes to fair protocols up to fair-trace equivalence.
+- Optional: the snake identities with ⊗ on one side and ⅋ on the other,
+  (id_A ⊗ η_A) ; (ε_A ⅋ id_A) = id_A and (η_A ⊗ id_{A^⊥}) ; (id_{A^⊥} ⅋ ε_A) = id_{A^⊥}; with
+  the same operation on both sides the composite has no steps.
+- Compiles when: the file builds.
+
+### Step 18: new file, live protocols
+
+- Layers (decision 13): `accepts` and the first condition of `live` are about protocols. The
+  second condition is about fair protocols, and holds trivially with no classes.
 - `accepts`: a state accepts a neighbour's move by a one-sided step or by a relay. Taking it
-  only in a join does not count.
+  only in a join does not count. Neutral events of A and of B are never required (plan §7).
 - `live`, following open decision 9: every reachable state accepts every move of a neighbour,
   and from every reachable state the protocol can keep its run fair whatever its neighbours do.
 - A protocol written by hand that never refuses is live (open decision 7).
-- The identity is live, and live protocols are closed under composition.
-- `n_A` is not live.
+- The identity is live, and live protocols are closed under composition. For ⊗ and ⅋ see open
+  decision 14.
+- `n_A`, η_A and ε_A are not live.
 - A live protocol is free of magic: every finite run extends to a fair one.
 - Optional: a protocol that refuses a move has the same fair traces in every context as one
   that accepts it and can never be at rest afterwards (plan §3).
 
-### Step 18: new file, copycats and atomic specifications
+### Step 19: new file, copycats and atomic specifications
 
+- Layers (decision 13): the stalling copycat, the sequential type T with its class forgotten,
+  and `T ; cc` built from them are protocols, compared by traces. The fair and shared-class
+  copycats, T with its class, and progress are about fair protocols.
 - The fair, shared-class and stalling copycats. They are live, and idempotent up to fair-trace
   equivalence.
 - A sequential type T as a protocol that refuses calls while it is busy, with the behaviour
   chosen for calls it cannot serve yet (plan §11).
 - `T ; cc` is live and has the atomic traces, with the copycat's progress guarantee.
 - Linearizability as I ⊑ T ; cc, for a live I.
+- With the stalling copycat: refinement into `T ; cc` is inclusion of traces, which should be
+  linearizability as a safety property (plan §11; to check).
 - The example σ₀ of plan §10: fixed by the copycat, and not live.
 
-### Step 19: new files, examples and embeddings
+### Step 20: new files, examples and embeddings
 
 - Identity, V ; C_fair.
 - The IOA embedding (α″ with the dual signature on its source), and agreement with IOA fair
@@ -456,9 +654,9 @@ order to build it.
 ## `_CoqProject` order after the pass
 
 SilEvents, Sig, LCoalg, SilLTS, VisLTS, Traces, Refinement, Simulation, sequences and
-observations, classed systems and fairness, the scheduler, label composition, protocols and
-composition, the composition lemma, live protocols, copycats and atomic specifications, examples
-and embeddings.
+observations, classed systems and fairness, the scheduler, label composition, processes with
+their operations, fair protocols, the composition lemma, the \*-autonomous structure, live
+protocols, copycats and atomic specifications, examples and embeddings.
 
 Today the comobj entries are SilEvents, Exception, Sig, LCoalg, SilLTS, VisLTS, Traces,
 Refinement and Simulation. Nothing imports Exception.v, so its entry can go whenever the file
@@ -471,25 +669,42 @@ does.
 - The bridge lemma (step 10) relates a transfinite least fixpoint (`louden`) to sequences, and
   may be the hardest proof before step 12. It can stay admitted without blocking steps 11
   and 12.
-- The realization theorem (step 12) is the link between the two layers. Until it is proven,
-  refinement as inclusion of fair traces and `refines` on `Fair` are two different notions.
+- The realization theorem (step 12) is the link between fair protocols and their realization.
+  Until it is proven, refinement as inclusion of fair traces and `refines` on `Fair` are two
+  different notions.
 - Deadline states (open decision 2) must fit the typeclass discipline.
 - The conversion between silent systems over E and visible systems over `Sil E` (step 10) sits
   under every later step. The carriers coincide but the records do not, so it has to be checked
   that the typeclass instances found for one are found for the other.
 - Pairing `en` into the events (step 11) is a relabelling that depends on the state. Its
   pre-continuity has to be checked for state spaces that are not flat.
-- The composition lemma (step 16) is the main proof of layer 1. Everything about composition
-  being a congruence depends on it.
+- The composition lemma (step 16) is the main proof about fair protocols. Everything about
+  composition being a congruence depends on it.
 - `Fair σ` is not live, and `Fair σ ; Fair τ` is not `Fair (σ ; τ)`. `Fair` must be applied
-  last (plan §9); nothing in steps 13 to 18 should compose realized systems.
+  last (plan §9); nothing in steps 13 to 19 should compose realized systems.
 - The definition of `live` (open decision 9) is a game. It is harder to state and to use in
-  Rocq than a condition on single states, and steps 17 and 18 depend on it. With infinitely many
+  Rocq than a condition on single states, and steps 18 and 19 depend on it. With infinitely many
   enabled classes it may also need countability (open decision 7).
 - Vacuous refinements are excluded by a hypothesis, not by the model. A theorem that concludes
   something about an implementation from I ⊑ S must assume that I is live.
 - With forks and joins a label does not say who initiates (decision 11). A lemma that reads
   ownership off a label holds for protocols written by hand, or for the sub-class without forks
   and joins, and not for composites in general.
+- The \*-autonomous structure of step 17 is not taken from the literature. Its main laws were
+  checked by hand and the coherence laws were not checked at all (plan §10), so a law may turn
+  out to fail.
+- The laws of step 17 are stated up to isomorphism of protocols, over nested `&&`. If the
+  relabelling lemma of step 15 does not carry most of them, each coherence law is a separate
+  proof about products of one-state systems.
+- With three types per signature (open decision 13), every use of A^⊥ ⊗ B goes through an
+  isomorphism of event types. This is the reason for the recommendation there.
+- Decision 13 relies on fair protocols reusing the operations of processes. Two things may
+  keep the reuse from being free: the classes of a composite live in K_σ + K_τ, so its events
+  are relabelled, and `en` is on the states, outside the events. If the definition for
+  processes does not carry them, step 15 defines each operation twice and proves that
+  forgetting classes relates the two.
+- With decision 14 the ✓ of a classed system is derived from `en`. The sequences, `Fair` and
+  the bridge lemma then go through a derived system, and the typeclass instances and the
+  pre-continuity obligations have to be found for it too.
 - Events contain a set of classes and are compared with `eq`, so equal sets have to be equal as
   terms. Set extensionality is already used in `structures/DCPOCDLs.v`.

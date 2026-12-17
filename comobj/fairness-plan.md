@@ -19,6 +19,18 @@ History:
 - 2026-12-15: the labels are the full product again: relays, forks and joins (§1). A step
   carries a set of classes (§3), a label no longer says who initiates (§4), and negation is a
   morphism (§10).
+- 2026-12-17: signatures get a third part, the neutral events, so that σ : A ⊸ B is a protocol
+  on one interface, A^⊥ ⊗ B (§1). Protocols get two operations that put them side by side, ⊗
+  and ⅋, and the \*-autonomous structure is added to what has to be shown (§10, §14).
+  Composition is unchanged. A compact closed version, which changed composition, was written
+  the same day and set aside (§16).
+- 2026-12-17: the model is factored into three layers: processes, protocols and fair protocols
+  (§0). The operations and their laws belong to processes. Polarities and classes are added on
+  top and add no operation. What was called "the two layers" is now the fair protocols and
+  their realization by the scheduler.
+- 2026-12-17: processes and protocols are stated without fairness. They may stop after any
+  finite run, and have no ✓ to place, no `en` and no notion of being at rest. Those belong to
+  fair protocols (§0, §3).
 
 This document describes how fairness is meant to work in the coalgebra-spans model formalized in
 `comobj/`. The drafts it builds on live in `async-ccal/drafts/coalgebra spans/` (v3 sources,
@@ -28,6 +40,9 @@ This document describes how fairness is meant to work in the coalgebra-spans mod
 
 | Term | Meaning |
 |---|---|
+| process | a transition system over a set of events, with no polarities and no classes. Composition, the identity and the side-by-side operations are defined on processes (§0) |
+| protocol | a process over a signature with polarities. From §2 on, "protocol" also covers fair protocols (§0) |
+| fair protocol | a protocol whose steps carry classes and whose states carry `en`; compared by fair traces (§3, §6) |
 | own move | a move a protocol initiates itself: a source request (A⁻), a target response (B⁺), a fork, or a silent step |
 | relay | a two-sided move where a neighbour initiates one half and the protocol completes the other in the same step |
 | fork | a two-sided move A⁻×B⁺, which the protocol initiates on both sides |
@@ -40,11 +55,14 @@ This document describes how fairness is meant to work in the coalgebra-spans mod
 | magic | a protocol in which some finite run that is reached has no fair completion; in the extreme it has no traces and refines everything |
 | live | the property that rules out magic and is preserved by composition: the protocol accepts every move of its neighbours and can always keep its own promises (§7) |
 | copycat | a buffering protocol cc : B ⊸ B; idempotent, and the identity of the Karoubi envelope (§10) |
-| negation | A^⊥ = (A⁺, A⁻). `n_A : A ⊸ A^⊥`, made of forks and joins, makes A and A^⊥ isomorphic; it is not live (§10) |
+| polarity | the part of its signature an event is in: −, + or neutral (§1) |
+| neutral event | an event with a part initiated on each side of its interface, so neither side starts it alone. The relays of σ : A ⊸ B are the neutral events of A^⊥ ⊗ B (§1) |
+| tensor | A ⊗ B has the events of A, those of B, and all pairs of one of each. On protocols there are two operations, σ ⊗ τ and σ ⅋ τ, which put σ and τ side by side (§1, §10) |
+| negation | A^⊥ = (A⁺, A⁻, A^·). `n_A : A ⊸ A^⊥`, made of forks and joins, makes A and A^⊥ isomorphic; it is not live (§10) |
 | scheduler | `Sched K`, a coalgebra holding one deadline per class; one implementation of fairness (§9) |
 | `Fair σ` | σ run in step with the scheduler: a plain coalgebra whose traces are the fair traces of σ. This is σ's fair interior |
 | realization | any coalgebra over σ whose runs are exactly σ's fair runs; `Fair σ` is one |
-| ✓ | marks a complete finite trace; offered at the states at rest |
+| ✓ | marks a complete finite trace. A process or a protocol may stop after any finite run; a fair protocol may stop only at the states at rest |
 | ↺ | marks divergence of the whole system: the run ends in an infinite silent tail, or takes a ↺ transition |
 
 ## 0. Goal and scope
@@ -55,17 +73,18 @@ This document describes how fairness is meant to work in the coalgebra-spans mod
 - A protocol is a coalgebra (a labelled transition system). The objects of the model are not
   sets of traces and not pairs of specifications.
 - Labels are one-sided events and all pairs of an event of each interface. Relays give the
-  identity, and forks and joins give negation as a morphism (§1, §10).
+  identity, and forks and joins give negation as a morphism (§1, §10). They are the events of
+  one interface, A^⊥ ⊗ B, and the protocols are meant to form a \*-autonomous category (§10).
 - Refinement is trace refinement: the existing `refines`, applied to fair interiors (§6).
 - Fairness is weak fairness per class, as in IOA: a class that stays enabled is eventually
   served. Each component is judged by its own enabledness. A protocol may have any number of
   classes, so IOA automata with several tasks over shared state are expressible.
-- The design has two layers.
-  - Layer 1 (§1 to §7): protocols with classes. All composition happens here. Fairness is one
-    predicate on label sequences, and protocols form a category up to refinement with no side
-    condition.
-  - Layer 2 (§9): the scheduler. `Fair σ` is a plain coalgebra, with no classes, whose `traces`
-    are the fair traces of σ. It is applied once, to a finished protocol.
+- The model has three layers, each built on the one before: processes, protocols and fair
+  protocols. They are described at the end of this section.
+- Fair protocols are where fairness is judged. Fairness is one predicate on label sequences,
+  and fair protocols form a category up to refinement with no side condition (§1 to §7).
+- The scheduler realizes a finished fair protocol. `Fair σ` is a plain coalgebra, with no
+  classes, whose `traces` are the fair traces of σ. It is applied once, at the end (§9).
 - Accepting every input is a property, not a requirement. It is part of being live (§7), which
   is asked of implementations and is what makes a refinement say something about every situation
   the implementation reaches.
@@ -77,21 +96,87 @@ This document describes how fairness is meant to work in the coalgebra-spans mod
   scheduling, such as lock-freedom and wait-freedom; and a simulation rule for refinement that
   does not require choosing deadlines by hand (§6).
 
+### The three layers
+
+| Layer | A signature is | What it adds | Compared by |
+|---|---|---|---|
+| Processes | a set of events | nothing: a process is a transition system over the events | traces |
+| Protocols | a set of events with a polarity for each | who initiates each event | traces |
+| Fair protocols | the same | classes on the steps and `en` on the states | fair traces |
+
+- **Processes.** A process over a set of events E has steps labelled by an event of E or
+  silent, and it can diverge (↺). It may stop after any finite run: nothing says where it has
+  to go on. So its traces are its finite visible sequences, each followed by ✓, its infinite
+  ones, and its divergences, and ✓ only marks that a trace is finite. The events of E, those
+  of F and their pairs form the set written E ⊗ F in §1, and an arrow from E to F is a process
+  over it. Composition (§4), the identity, the side-by-side operations and all their laws (§10)
+  are defined and proved here. None of them uses polarities or classes.
+- **Protocols.** A protocol is a process over a signature with polarities (§1). Polarity adds
+  no arrows and no operations. It adds what is stated with it: the dual of a signature, the
+  kinds of pairs (§1), accepting every move of a neighbour (§7), the protocols without forks
+  and joins (§1), the stalling copycat (§10) and sequential objects (§11).
+- **Fair protocols.** A fair protocol is a protocol whose steps carry classes and whose states
+  carry `en` (§2, §3). A state is at rest when `en` is empty there, and a fair protocol may
+  stop only at rest. This is where ✓ becomes a restriction. Its operations are those of
+  processes with the classes carried along: a step in which both sides move carries the
+  classes of both, and `en` is the sum (§4). This layer has fairness (§5), fair refinement
+  (§6), the rest of being live (§7), the scheduler (§9), the fair copycat (§10) and progress
+  for atomic specifications (§11).
+- **The first two layers are free of fairness.** Nothing in them mentions classes, `en`,
+  being at rest or fair runs, and each layer is defined from the one below it only. Trace
+  refinement of processes is preserved by composition by a lemma about merging traces: a side
+  that stops moving contributes a finite trace, which it always has (§5, §14).
+- Lemma to prove: a fair protocol with no classes has the traces of the protocol under it.
+  Nothing is owed, so it is at rest everywhere and every sequence is fair (§5).
+- From §2 on, "protocol" means fair protocol unless it is said otherwise. §2 to §9 are about
+  the fair layer.
+- Forgetting the classes and `en` of a fair protocol gives a protocol, and forgetting the
+  polarities gives a process. Both commute with composition, the identity and the side-by-side
+  operations.
+- The two refinements are not related by forgetting classes. Fair refinement between two fair
+  protocols and trace refinement between the protocols under them imply each other in neither
+  direction: a trace of the first may be unfair in the second, and an unfair run of the first
+  may have a trace that the second lacks.
+- Polarities and classes are independent of each other. Fairness, the composition lemma and
+  `Fair` use no polarity, and nothing about polarity uses classes. The order "protocols, then
+  fair protocols" is the order of safety, then liveness: linearizability as a safety property
+  should be statable for protocols, with the stalling copycat (§11).
+- ASProc is organized in the same way (§10): processes whose types do not tell input from
+  output, with that distinction and the stronger properties added on top.
+
 ## 1. Interfaces and labels
 
-- A signature is A = (A⁻, A⁺). A⁻ events are initiated by A's client and A⁺ events by A's
-  provider, so σ : A ⊸ B is the client of A and the provider of B. Signatures carry no class
-  information (§2).
-- σ is labelled by the one-sided events of [A] and [B], and by every pair of an event of [A]
+- A signature is A = (A⁻, A⁺, A^·). A⁻ events are initiated by A's client and A⁺ events by A's
+  provider. A neutral event, in A^·, has a part initiated by each of them, so neither starts it
+  alone. [A] is the set of all events of A, and the polarity of an event is the part it is in:
+  −, + or neutral. Signatures carry no class information (§2).
+- For the layer of processes (§0) a signature is the set [A] alone. What this section says
+  about events without saying who initiates them is about processes: the tensor as a set of
+  events, the unit, and the labels of an arrow.
+- A signature written by hand has no neutral events. They come from ⊗.
+- The dual A^⊥ = (A⁺, A⁻, A^·) has the same events, with client and provider exchanged.
+- The tensor A ⊗ B has the events of A, the events of B, and every pair of an event of A with
+  an event of B. An event of A or of B keeps its polarity. The polarity of a pair (a, b):
+
+| | b in B⁻ | b in B⁺ | b in B^· |
+|---|---|---|---|
+| **a in A⁻** | − | neutral | neutral |
+| **a in A⁺** | neutral | + | neutral |
+| **a in A^·** | neutral | neutral | neutral |
+
+- The unit 1 has no events. Duality commutes with the tensor: (A ⊗ B)^⊥ = A^⊥ ⊗ B^⊥.
+- A protocol on a signature X is the provider of X: it initiates X⁺ and receives X⁻. An arrow
+  σ : A ⊸ B is a protocol on A^⊥ ⊗ B, so σ is the client of A and the provider of B.
+- So σ is labelled by the one-sided events of [A] and [B], and by every pair of an event of [A]
   with an event of [B]. This is the full product of the two event sets, and there is no
   condition on a protocol's labels.
-- The pairs come in three kinds:
+- For signatures written by hand, the pairs come in three kinds:
 
-| Pair | Name | Who initiates |
-|---|---|---|
-| (a⁻, b⁻), (a⁺, b⁺) | relay | a neighbour initiates one half, and σ completes the other |
-| (a⁻, b⁺) | fork | σ initiates both halves |
-| (a⁺, b⁻) | join | both neighbours initiate, and σ takes each half only with the other |
+| Pair | Name | Who initiates | Polarity in A^⊥ ⊗ B |
+|---|---|---|---|
+| (a⁻, b⁻), (a⁺, b⁺) | relay | a neighbour initiates one half, and σ completes the other | neutral |
+| (a⁻, b⁺) | fork | σ initiates both halves | + |
+| (a⁺, b⁻) | join | both neighbours initiate, and σ takes each half only with the other | − |
 
 - Composition synchronizes on [B] and hides. A label of σ and a label of τ with the same B move
   give the label made of the A part and the C part (§4).
@@ -116,8 +201,14 @@ This document describes how fairness is meant to work in the coalgebra-spans mod
 - A step can have several initiators: two in a join, and more after composition.
 - The reading of the second table is not stable under composition (§4): in a composite, a label
   does not say who initiates.
-- As in the drafts, the source is not dualized. In Rocq the label set is the product
-  `[A] && [B]` of [Sig.v](Sig.v) (roadmap).
+- Dualizing does not change the events, so no ⊥ shows in the labels. The events of A^⊥ ⊗ B
+  are the product `[A] && [B]` of [Sig.v](Sig.v), as in the drafts, where the source is not
+  dualized (roadmap).
+- On one interface, a neutral event is neutral for both sides. Each side initiates a part and
+  waits for the other, so the event happens only when both have a step for it, like a handshake
+  in CSP. This shows when an interface is itself a tensor. Let B = B₁ ⊗ B₂, let σ answer a
+  `ping` of B₁⁻ with a `pong` of B₂⁺ in one step, and let τ send `ping` in a step of its own.
+  The two labels differ on B, so the steps do not synchronize: σ has refused `ping`.
 
 ### What forks and joins are for
 
@@ -142,6 +233,7 @@ What they cost:
 - Take the protocols that use only [A & B] and put at most one class on a step, and only on
   their own moves and silent steps. They are closed under composition. For them a step has one
   initiator, every pair is a relay, and the second table holds for composites too.
+- They are not closed under the ⊗ and ⅋ of §10, in which a joined step can carry two classes.
 - This was the whole model from 2026-12-11 to 2026-12-15 (§16).
 
 ## 2. Classes
@@ -192,6 +284,12 @@ What they cost:
   rule      every class on a step leaving s is in en s
 ```
 
+- σ : A ⊸ B is a protocol on the signature A^⊥ ⊗ B (§1). A protocol on any signature X is
+  defined in the same way, with x an event of X or silent.
+- This is the definition of a fair protocol (§0). The states and the steps with their labels
+  are a protocol, which may stop anywhere, and the classes and `en` are what the fair layer
+  adds. Being at rest and ✓ are defined here, from `en`. With the classes and `en` forgotten
+  it is the protocol underneath, and with the polarities forgotten too it is a process.
 - A step with c empty serves no class. The silent step that serves only k is the ɛ[k] of §2,
   and the silent step that serves nothing is ɛ[∅].
 - A protocol written by hand gives a class map on the moves it initiates, as IOA gives tasks,
@@ -243,6 +341,8 @@ property that rules it out.
 ## 4. Composition
 
 For σ : A ⊸ B and τ : B ⊸ C, the composite σ ; τ has states (s, t) and classes K_σ + K_τ.
+The states and the steps are those of the composition of processes (§0). The classes, `en` and
+✓ are carried along as follows.
 
 - **σ alone:** a step of σ that does not touch B. τ stays put, and the step keeps its classes.
 - **τ alone:** the same on the other side.
@@ -285,7 +385,8 @@ are recorded on the step and `en` on the state. Nothing else determines them.
   join (a⁺, b⁻), and let τ owe b⁻ with class q. In ρ ; σ ; τ the three steps are one hidden
   step, which serves both k and q.
 
-- The identity has one state, relays only, and no classes. It is neutral: σ ; id = σ.
+- The identity on A has one state, a step (x, x) for each event x of A, and no classes. For a
+  signature written by hand these steps are the relays. It is neutral: σ ; id = σ.
 - Unit and associativity laws hold up to canonical renaming of classes, just as states already
   compose up to S × T: σ ; id has K_σ + ∅ ≅ K_σ, and associativity uses the associativity
   isomorphism of +.
@@ -310,7 +411,7 @@ fair w   :=  w ends with ✓ or ↺,
   and turn an infinite silent tail into ↺.
 - With no classes every sequence is fair, and the fair traces are the plain traces of the
   protocol: `traces` after `louden`, once the class component is dropped from its labels. Such a
-  protocol offers ✓ at every state.
+  protocol is at rest at every state. This is the lemma of §0.
 
 **Example.** P loops on an unclassed `a` and has a silent exit ɛ[k] to a state at rest. On
 `a a a …` every entry has k in E and does not serve k, so the sequence is not fair. P's fair
@@ -326,11 +427,19 @@ finitely many visible labels while some component runs forever.
   protocol to accept anything.
 - A pair of fair runs that agree on B never contains an owed move refused forever. This is how
   the lemma accounts for discarded runs.
+- The same should hold for the ⊗ and ⅋ of §10, with nothing to agree on: the fair runs of
+  σ ⊗ τ and of σ ⅋ τ are the pairs of a fair run of σ and a fair run of τ.
+- For processes the same merge needs no fairness. The traces of σ ; τ are the merges of a
+  trace of σ and a trace of τ that agree on B. A side that moves only finitely often
+  contributes a finite trace, which every process has. This is proved for processes, before
+  classes (§0).
 
 ## 6. Refinement
 
 - σ ⊑ σ′ iff the fair traces of σ are included in those of σ′, for σ, σ′ : A ⊸ B. Classes are
   never observed, so σ and σ′ may have unrelated class sets.
+- For protocols, which have no classes, ⊑ is inclusion of traces. It is not related to ⊑
+  between fair protocols by forgetting classes (§0).
 - By the realization theorem (§9) this is `refines (Fair σ) (Fair σ′)`, the existing trace
   refinement, for any choice of realization.
 - It is reflexive and transitive.
@@ -363,6 +472,15 @@ Condition (a) says σ assumes nothing about its neighbours. Condition (b) says �
 promises. In (b), σ follows a rule that picks one of its own steps at each of its turns, or
 waits when it is at rest, and every run that follows the rule and gives σ infinitely many turns
 is fair. The exact form is open (§15).
+
+Condition (a) belongs to the layer of protocols: it needs polarities and no classes. Condition
+(b) belongs to fair protocols, and it holds trivially when there are no classes. So at the
+layer of protocols being live is (a) alone (§0).
+
+Neutral events of A and of B are never required in (a): on one interface a neutral event needs
+both sides to agree (§1). So being live is a property of σ as an arrow, with a neighbour on each
+side, and not of σ as a protocol on A^⊥ ⊗ B. The identity is live. The same transition system
+read as 1 ⊸ A^⊥ ⊗ A faces a single neighbour with neutral events only, and is not live (§10).
 
 To prove (§14):
 - A protocol written by hand that never refuses is live. Its rule is to serve the class that
@@ -397,8 +515,8 @@ Two facts force this shape.
   therefore refuse a call at some point, so it is not live. The objects that are composed carry
   classes and a predicate, and the plain fair objects are derived and used last.
 
-A third fact explains why layer 2 needs memory: P's fair traces `aⁿ✓` do not contain their limit
-`a a a …`, and a coalgebra whose plain traces form such a set needs unbounded state.
+A third fact explains why the scheduler needs memory: P's fair traces `aⁿ✓` do not contain
+their limit `a a a …`, and a coalgebra whose plain traces form such a set needs unbounded state.
 
 ## 9. The scheduler and `Fair`
 
@@ -495,6 +613,9 @@ The copycats differ only in the classes on the forwarding moves, that is, in wha
 `cc` without qualification is the fair copycat. It plays the role of the paper's ⟦I_E⟧. The
 shared-class copycat was called "weakly fair" in earlier versions of this plan.
 
+The stalling copycat has no classes, so it is a protocol in the sense of §0. The other two are
+fair protocols.
+
 ### The envelope
 
 - Each copycat should be idempotent up to fair-trace equivalence. A protocol with
@@ -509,6 +630,14 @@ shared-class copycat was called "weakly fair" in earlier versions of this plan.
   remains to check about the core σ is (b): its refusals must be temporary, ended by σ's own
   owed moves. A sequential object passes (§11), and σ₀ fails.
 - The category of interest is the live morphisms of the envelope, with cc as identity.
+- There is one envelope for each copycat. That of the stalling copycat is at the layer of
+  protocols, and that of the fair copycat at the layer of fair protocols (§0).
+- In cc ; σ ; cc every visible step is one-sided (see Negation below), so a morphism of the
+  envelope has no pairs in its traces: it is a protocol over the events of A and of B alone.
+  Expected, and not checked (§15): for these morphisms the side-by-side operation is
+  interleaving, and cc read on one signature is the unit, in place of the relays of η_A. Such
+  a unit takes each event in a step of its own, so unlike η_A it accepts the moves of a single
+  neighbour.
 - With the stalling copycat nothing is discarded, since its forwarding is never owed. But
   nothing is guaranteed to be delivered either.
 - cc ; σ ; cc is not a restriction of σ: it adds delays and reorderings between agents, and the
@@ -523,13 +652,13 @@ client C_fair initiates them with one class each and always offers both.
 
 ### Negation
 
-- The dual of a signature swaps its two parts: A^⊥ = (A⁺, A⁻).
+- The dual of a signature exchanges A⁻ and A⁺ and keeps the events: A^⊥ = (A⁺, A⁻, A^·) (§1).
 - **As a functor.** σ : A ⊸ B initiates A⁻ and B⁺, and so does a protocol B^⊥ ⊸ A^⊥. So the
   same transition system can be read either way, and reading it the other way keeps it live.
   This needs no forks or joins.
-- **As a morphism.** `n_A : A ⊸ A^⊥` has one state, a fork for each A⁻ event, a join for each
-  A⁺ event, and no classes. A fork against a join is a relay, so `n_A ; n_{A^⊥}` is the
-  identity, and A and A^⊥ are isomorphic.
+- **As a morphism.** `n_A : A ⊸ A^⊥` has one state, a step (x, x) for each event x of A, and no
+  classes. The step is a fork for an A⁻ event and a join for an A⁺ event. A fork against a join
+  is a relay, so `n_A ; n_{A^⊥}` is the identity, and A and A^⊥ are isomorphic.
 - So among all protocols the types do not enforce direction: any σ : A ⊸ B can be turned around
   into a protocol B ⊸ A.
 - `n_A` is not live, because it takes each a⁺ only in a join. Turning a live protocol around
@@ -541,9 +670,114 @@ client C_fair initiates them with one class each and always offers both.
   building blocks, not for the morphisms of the envelope.
 - Related work. Models in which every interface is its own dual: Span(Graph) (Katis, Sabadini,
   Walters), interaction categories (Abramsky, Gay, Nagarajan), and Selinger's autonomous
-  categories with A ≅ A*. The signatures (A⁻, A⁺) and the convention for ⊸ are those of the Int
-  construction (Joyal, Street, Verity). Whether the live protocols form such a construction over
-  input-enabled processes has not been checked (§15).
+  categories with A ≅ A*. The parts A⁻ and A⁺ and the convention for ⊸ are those of the Int
+  construction (Joyal, Street, Verity). The unit and counit below are not live, so the live
+  protocols do not inherit the structure as it stands. Whether the live morphisms of the
+  envelope form an Int construction over input-enabled processes has not been checked (§15).
+- The closest of these is ASProc, the asynchronous interaction category of Abramsky, Gay and
+  Nagarajan. Its types have the same events for A ⊗ B, a trivial dual, and relays as
+  identities, and they do not tell input from output. It differs in two ways. Its composition
+  and its tensor also put two unrelated moves in one step (§16), and its processes are compared
+  by observation equivalence. On top of it the same authors add valid maximal traces, and then
+  types for deadlock-freedom defined by orthogonality, in which input and output reappear and
+  ⊗ and ⅋ differ. This is the model for the three layers of §0, and a candidate for the open
+  form of being live (§15).
+
+### Side by side: ⊗, ⅋ and the \*-autonomous structure
+
+Since σ : A ⊸ B is a protocol on A^⊥ ⊗ B, the protocols are meant to form a \*-autonomous
+category. None of this is proved (§14). The structure was worked out by hand for this plan and
+is not taken from the literature.
+
+- **Two operations on protocols.** For σ : A ⊸ B and τ : A′ ⊸ B′, both σ ⊗ τ and σ ⅋ τ are
+  protocols A ⊗ A′ ⊸ B ⊗ B′, with states (s, t), classes K_σ + K_τ,
+  `en (s, t) = en s + en t`, and ✓ when both sides offer it. Both have the steps of σ and the
+  steps of τ. They differ in when a step of σ and a step of τ are joined, that is, taken as one
+  step with the two labels paired and the classes of both:
+
+| Operation | A step of σ and a step of τ are joined when |
+|---|---|
+| σ ⊗ τ | both steps touch their targets, B and B′ |
+| σ ⅋ τ | both steps touch their sources, A and A′ |
+
+- A step touches its target when its label has a B part, and its source when its label has an
+  A part. A relay touches both, and a silent step touches neither.
+- **Example.** Let σ have the steps `a`, `b` and `(a, b)`, and τ the steps `a′`, `b′` and
+  `(a′, b′)`. The pairs of steps that are joined:
+
+| σ's step | with `a′` | with `b′` | with `(a′, b′)` |
+|---|---|---|---|
+| `a` | ⅋ only | neither | ⅋ only |
+| `b` | neither | ⊗ only | ⊗ only |
+| `(a, b)` | ⅋ only | ⊗ only | both |
+
+- **One operation on signatures.** A ⊗ B and A ⅋ B are the same signature (§1), and the unit 1
+  is the unit of both. So the types do not tell ⊗ from ⅋. The difference is in how two
+  protocols are combined.
+- **Why these rules.** σ ⊗ τ can hand a pair to what is composed after it. If ρ produces c and
+  a protocol on C ⊗ A takes the pair (c, a) in one step, then ρ ⊗ id_A must offer (c, a), so
+  ρ's step is joined with the relay of a. In the same way σ ⅋ τ can take a pair from what is
+  composed before it. Two steps on opposite sides hand nothing over. Joining them would be two
+  unrelated moves in one step, which composition never produces (§4).
+- **Negation exchanges them.** Reading a protocol the other way turns its source into its
+  target, so (σ ⊗ τ)^⊥ = σ^⊥ ⅋ τ^⊥.
+- **Interleaving.** A third operation has the steps of σ and the steps of τ and joins
+  nothing. It goes with the signature that has the events of A and of B and no pairs,
+  (A⁻ + B⁻, A⁺ + B⁺). It preserves composition, and the interleaving of id_A and id_B is the
+  identity on that signature, so it should give a second symmetric monoidal structure. That
+  one is not closed, because a relay is not an event of a signature without pairs. On A ⊗ B,
+  which has pairs, interleaving preserves composition and not identities.
+- **Structural isomorphisms.** A bijection f between the events of two signatures gives a
+  protocol with one state, a step (x, f x) for each event x, and no classes. Composing with it
+  relabels along f. The associativity, symmetry and unit laws of ⊗ on signatures are such
+  bijections.
+- **Unit and counit.** η_A : 1 ⊸ A^⊥ ⊗ A and ε_A : A ⊗ A^⊥ ⊸ 1 have one state, a step (x, x)
+  for each event x of A, and no classes.
+- **One transition system.** The identity, η_A, ε_A and `n_A` have the same state and the same
+  steps, read on different signatures:
+
+| Read as | It is | Polarity of its steps, for A written by hand |
+|---|---|---|
+| A ⊸ A | the identity | neutral (relays) |
+| 1 ⊸ A^⊥ ⊗ A | the unit η_A | neutral |
+| A ⊗ A^⊥ ⊸ 1 | the counit ε_A | neutral |
+| A ⊸ A^⊥ | the negation `n_A` | + (forks) and − (joins) |
+
+- The first three are protocols on the same signature, A^⊥ ⊗ A. `n_A` is a protocol on
+  A^⊥ ⊗ A^⊥, which has the same events with other polarities.
+- **To show.** Up to isomorphism of states and renaming of classes, as for the laws of §4, and
+  up to the structural isomorphisms:
+  - ⊗ preserves identities and composition: id_A ⊗ id_B = id_{A ⊗ B}, and
+    (σ ; σ′) ⊗ (τ ; τ′) = (σ ⊗ τ) ; (σ′ ⊗ τ′). The same follows for ⅋ by negation;
+  - with the structural isomorphisms, ⊗ is a symmetric monoidal structure;
+  - negation is a functor: it reverses composition and is its own inverse;
+  - a protocol C ⊗ A ⊸ B and a protocol C ⊸ A^⊥ ⊗ B are the same thing, a protocol on one
+    signature up to associativity. Write `curry σ` for σ : C ⊗ A ⊸ B read the second way. This
+    reading is compatible with composition: for ρ : C′ ⊸ C, τ : B ⊸ B′ and α : A′ ⊸ A,
+    - `curry ((ρ ⊗ id_A) ; σ) = ρ ; curry σ`,
+    - `curry (σ ; τ) = curry σ ; (id_{A^⊥} ⅋ τ)`,
+    - `curry ((id_C ⊗ α) ; σ) = curry σ ; (α^⊥ ⅋ id_B)`;
+  - refinement is preserved by ⊗ and ⅋, from their fair runs (§5).
+- **What follows.**
+  - With 1 as the dualizing object, these laws make the protocols a \*-autonomous category.
+  - The snake identities hold with ⊗ on one side and ⅋ on the other:
+    (id_A ⊗ η_A) ; (ε_A ⅋ id_A) = id_A and (η_A ⊗ id_{A^⊥}) ; (id_{A^⊥} ⅋ ε_A) = id_{A^⊥}. With
+    ⊗ on both sides, or ⅋ on both, the composite has no steps. So the structure is not compact
+    closed.
+- **Checked by hand:** that ⊗ preserves identities and composition, the three statements about
+  `curry`, the two snake identities, and that interleaving preserves composition and, without
+  pairs, identities. Not checked: the coherence laws.
+- **Polarities and classes play no role in these laws.** The laws hold for the event sets
+  alone, which is why A and A^⊥ are isomorphic. So this subsection is about processes (§0).
+  Fair protocols have the same operations with the classes carried along, and the same laws up
+  to renaming of classes. Polarities matter for the classes of protocols written by hand and
+  for liveness.
+- **Liveness.** η_A and ε_A are not live: each faces a single neighbour and has neutral events
+  only (§7). For ⊗ and ⅋ it is open (§15): σ ⊗ τ accepts a pair from above when each side
+  accepts its half, and a pair from below only when both sides relay it, and for σ ⅋ τ it is
+  the reverse. Whether the live morphisms of the envelope have such a structure, with the
+  copycat read on one signature as unit, is open too. The copycat takes each event in a step of
+  its own, so a single neighbour is enough for it.
 
 ## 11. Atomic specifications
 
@@ -569,6 +803,10 @@ T : 1 ⊸ B
 - **Liveness.** T is not live, since it refuses calls. T ; cc is live: the copycat accepts
   everything, and the rule is "return, then forward the call that has waited longest".
 - The choice of copycat sets the progress guarantee.
+- At the layer of protocols (§0), take T with its class forgotten and the stalling copycat.
+  T ; cc may then stop anywhere, also with a call pending. For an implementation with its
+  classes forgotten, refinement into it is inclusion of traces and promises no progress. This
+  should be linearizability as a safety property (to check).
 - An implementation I is linearizable when I ⊑ T ; cc, for a live I.
 - Layered proofs put an atomic specification on the left, as in M ; (T ; cc) ⊑ T′ ; cc. The left
   side is live when M is.
@@ -585,7 +823,7 @@ Hold is the proposal (§15).
 ## 12. Embeddings
 
 - IOA:
-  - α″ : (∂α/β)^⊥ ⊸ α°/β and β″ : α°/β ⊸ ∂β/α, where A^⊥ = (A⁺, A⁻);
+  - α″ : (∂α/β)^⊥ ⊸ α°/β and β″ : α°/β ⊸ ∂β/α, where A^⊥ exchanges A⁻ and A⁺;
   - an output the partner consumes is a one-sided own move on the shared interface, which
     composition hides. This embeds IOA composition followed by hiding of the shared actions;
   - IOA composition itself keeps a shared output visible. That is a fork of the sender: one
@@ -615,9 +853,10 @@ Hold is the proposal (§15).
 
 | Stage | Coalgebra |
 |---|---|
-| protocol | S → Pd(G_{P(K)×(L+1)} S), with `en` on states |
+| fair protocol | S → Pd(G_{P(K)×(L+1)} S), with `en` on states |
 | composite | the same shape over S × T, with classes K_σ + K_τ |
-| classes forgotten | S → Pd(F_L S) |
+| σ ⊗ τ and σ ⅋ τ | the same shape over S × T, with classes K_σ + K_τ and the labels of both |
+| process or protocol: classes forgotten | S → Pd(F_L S) |
 | `Fair` | S × D → Pd(F_L(S × D)), with D the deadlines and no classes |
 | saturated (`louden`) | S × D → Pd(G_L(S × D)) |
 | traces | a set of Tr_L |
@@ -636,15 +875,26 @@ Hold is the proposal (§15).
 3. Laws: composition preserves the rule of §3; the identity is neutral and composition is
    associative, up to renaming classes; `n_A ; n_{A^⊥}` is the identity (§10); the protocols
    without forks and joins are closed under composition (§1).
-4. Live protocols (§7): a protocol written by hand that never refuses is live; the identity
-   and the copycats are live; live protocols are closed under composition.
-5. A live protocol is free of magic: every finite run extends to a fair one.
-6. Each copycat is idempotent.
-7. Atomic specifications: T ; cc is live and has the atomic traces, with the progress the
+4. \*-autonomous structure (§10): σ ⊗ τ and σ ⅋ τ are protocols; their fair runs are the pairs
+   of fair runs, so refinement is preserved by both; ⊗ preserves identities and composition;
+   the structural isomorphisms make ⊗ symmetric monoidal; negation is a functor that exchanges
+   ⊗ and ⅋; reading a protocol C ⊗ A ⊸ B as C ⊸ A^⊥ ⊗ B is compatible with composition.
+5. Live protocols (§7): a protocol written by hand that never refuses is live; the identity
+   and the copycats are live; live protocols are closed under composition; η_A and ε_A are not
+   live.
+6. A live protocol is free of magic: every finite run extends to a fair one.
+7. Each copycat is idempotent.
+8. Atomic specifications: T ; cc is live and has the atomic traces, with the progress the
    copycat gives.
-8. IOA agreement; the embedding of the paper, through Funcdiv, commutes with composition.
-9. From the drafts: ω1-continuity of saturation, and the Hasuo–Jacobs–Sokolova side conditions
-   under ω1.
+9. IOA agreement; the embedding of the paper, through Funcdiv, commutes with composition.
+10. From the drafts: ω1-continuity of saturation, and the Hasuo–Jacobs–Sokolova side conditions
+    under ω1.
+
+By layer (§0): 3 and 4 are about processes. The accepting half of 5, and 7 and 8 for the
+stalling copycat, are about protocols. 1, 2, 6 and the rest of 5, 7 and 8 are about fair
+protocols. To add for processes: trace refinement is preserved by composition, proved by
+merging traces and without fairness; and a fair protocol with no classes has the traces of
+the protocol under it.
 
 Optional: a protocol that refuses a move has the same fair traces in every context as one that
 accepts it and can never be at rest afterwards (§3).
@@ -654,10 +904,43 @@ accepts it and can never be at rest afterwards (§3).
 - The exact form of condition (b) of §7. Candidates: a strategy for σ's own moves; or a
   restriction of σ's own moves together with a progress measure that inputs cannot increase.
   Either is harder to state in Rocq than "accepts everything".
+  A third candidate, after ASProc (§10), is not a game. Being live is defined against sets of
+  environments, by orthogonality:
+  - Orthogonal: a provider ρ : 1 ⊸ A and a client κ : A ⊸ 1 are orthogonal when ρ ; κ is free
+    of magic, that is, every finite run of the closed system extends to a run that is fair for
+    both.
+  - Sets: an interface A comes with a set P_A of providers. C_A is the set of the clients
+    orthogonal to all of P_A, and P_A must be the set of the providers orthogonal to all of
+    C_A.
+  - Live: σ : A ⊸ B is live from P_A to P_B when ρ ; σ is in P_B for every ρ in P_A. This is
+    the same as: σ ; κ is in C_A for every κ in C_B.
+  - Composition: the identity is live because ρ ; id is ρ, and σ ; τ is live when σ and τ are.
+    Both need only the laws of composition, up to isomorphism of systems (checked by hand).
+  - Cost: being live is no longer a property of σ alone. It is relative to the sets on A and
+    on B, so an object becomes a signature with such a set.
+  - Cost: one fixed choice for every signature does not work. Take the environments that
+    satisfy (a) and are free of magic. A client that calls and then owes receiving the
+    response is one, and so is a provider that accepts the call, never responds and owes
+    nothing. Their composite is stuck with a class owed, so the identity would not be live.
+  - Cost: below fair protocols it says nothing. A protocol may stop after any finite run, so
+    every provider is orthogonal to every client. Condition (a) stays a condition of its own.
+    At the fair layer (a) follows only against environments that owe their moves.
+  - Not worked out: which sets to take, and whether the result agrees with (b) as stated in
+    §7. In Rocq the sets range over protocols with any state space, which may raise universe
+    problems.
 - Whether protocols written by hand are restricted: a class only on moves the protocol
   initiates, and at most one class on a step, as in IOA. Composites satisfy neither, so these
   would be conditions on base protocols only.
-- Whether the live protocols form an Int construction over input-enabled processes (§10).
+- Whether the live morphisms of the envelope have a structure of this kind, with the copycat
+  read on one signature as unit, and whether they form an Int construction over input-enabled
+  processes (§10). The unit and counit made of relays are not live.
+  Expected: interleaving as the side-by-side operation, over signatures without pairs (§10).
+- Whether live protocols are closed under ⊗ or ⅋ (§10). σ ⊗ τ accepts a pair from above when
+  each side accepts its half, and a pair from below only when both sides relay it; for σ ⅋ τ
+  it is the reverse. One way out, not worked out: let ⊗ and ⅋ differ on signatures too, by the
+  pairs they allow.
+- Whether a signature written by hand may have neutral events. One would be a handshake that
+  neither side starts. Nothing needs it so far (§1).
 - How an explicit ↺ transition of one component composes.
 - Infinitely many classes enabled at once. "Serve the class that has waited longest" (§7) needs
   the classes to be countable.
@@ -743,6 +1026,38 @@ Set aside, with the reason:
   label says who initiates. Set aside because forks and joins give negation as a morphism, a
   join has a defined meaning as a refusal, and composition on the full product needs no argument
   about signs. It remains as a sub-class closed under composition (§1).
+- **Signatures with two parts and no tensor** (until 2026-12-17). The protocols form a
+  category, but no signature has the labels of A ⊸ B as its events, so an arrow is not a
+  protocol on one interface.
+- **A tensor without pairs**, (A⁻ + B⁻, A⁺ + B⁺). It needs no neutral events, and putting two
+  protocols side by side would be interleaving. A relay is not an event of A^⊥ ⊗ B, so an
+  arrow is still not a protocol on one interface. It may suit the envelope, where every
+  visible step is one-sided; this has not been checked.
+- **Putting two protocols side by side by interleaving alone.** With pairs in A ⊗ B, the
+  identity on A ⊗ B relays pairs, and id_A next to id_B would not.
+- **The compact closed version** (in this plan for part of 2026-12-17). A single operation
+  σ ⊗ τ that joins any step of σ with any step of τ. It preserves composition only if
+  composition too lets both sides move in one step without synchronizing. These are the
+  tensor and the composition of ASProc (§10), and two unrelated moves can then always fall in
+  one step. Set aside because composition is then no longer IOA's. A composite of open
+  protocols has such pairs in its traces. `cc ; cc` has a step in which one copycat moves
+  below and the other above, so
+  the copycat of §10 is not idempotent, and `cc ; σ ; cc` is not one-sided. The protocols
+  without forks and joins are not closed under composition. Its advantage is that it is a
+  known structure, with one tensor and the snake identities.
+- **✓ placed by the author in processes and protocols**, with traces as they are. A state
+  without ✓ would say that the process has to go on. Trace refinement is then not preserved by
+  composition. Let σ₁ do b and then be stuck without ✓, so that it has no traces and refines
+  σ₂, which only offers ✓. Against a τ that takes b and then loops on c, σ₁ ; τ has the trace
+  c c c …, which σ₂ ; τ lacks. Making the promise hold is fairness, with one class for each
+  component, so it belongs to the fair layer.
+- **✓ placed by the author, with unfinished runs observed too**, as in CSP. A process is
+  described by its complete traces and by every finite sequence it can perform. Refinement is
+  then preserved by composition without fairness, and a specification can say in which states
+  the whole system may stop. Set aside because nothing so far needs correct stopping without
+  fairness, a fair protocol with no classes would no longer have the traces of the protocol
+  under it, and the composition lemma would be proved twice. It does not exclude getting
+  stuck, and it does not give progress.
 - **Per-class divergence markers** (worked out 2026-11-25 to 2026-11-30). The goal was to
   observe divergence of one class or agent while the rest of the system continues. Making it
   compositional needed agents named by the signatures and shared across interfaces, hiding as
@@ -766,6 +1081,12 @@ The implementation plan is in [fairness-roadmap.md](fairness-roadmap.md). In sho
    done, with ✓ and without silent kinds. There is no examples file at the moment.
 2. New files at the level of a single label set: sequences and observations; classed systems,
    the fairness predicate and refinement; the scheduler, `Fair` and the realization theorem.
-3. Signatures and protocols: [Sig.v](Sig.v), label composition, protocols, composition and its
-   laws, the composition lemma, live protocols.
-4. Copycats, atomic specifications, examples and embeddings.
+   The last two belong to fair protocols, before any composition.
+3. Processes: label composition, composition, the identity, the side-by-side operations and
+   their laws, the \*-autonomous structure.
+4. Protocols: [Sig.v](Sig.v) with polarities, accepting, the stalling copycat and sequential
+   objects.
+5. Fair protocols: the record with classes, the composition lemma, live protocols, the fair
+   copycat, atomic specifications with progress, examples and embeddings.
+
+The roadmap keeps its step numbers, and says for each step which layer it belongs to.
