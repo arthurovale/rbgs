@@ -3,12 +3,12 @@ Import CoindNotations.
 
 Require Import coqrel.LogicalRelations.
 
-Require Import comobj.SilLTS.
+Require Import comobj.silent.SilLTS.
 Import SilLTS.
 
-Require Import comobj.VisLTS.
-Require Import comobj.Traces.
-Require Import comobj.Refinement.
+Require Import comobj.silent.VisLTS.
+Require Import comobj.silent.Traces.
+Require Import comobj.silent.Refinement.
 
 Local Open Scope em_scope.
 

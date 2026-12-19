@@ -4,8 +4,8 @@ Require Import structures.DCPOs.
 Require Import structures.DCPOExtra.
 Require Import structures.DCPOSLs.
 
-Require Import comobj.SilLTS.
-Require Import comobj.VisLTS.
+Require Import comobj.silent.SilLTS.
+Require Import comobj.silent.VisLTS.
 
 Require Import Stdlib.Logic.FunctionalExtensionality.
 
@@ -174,7 +174,7 @@ Definition Tr_hd {E} (t : Tr E) : lift (unit + E) (eq + eq) :=
   match t with
   | ↺%tr => ↺
   | ✓%tr => ✓
-  | e ⋅ _ => lift_el (inr e)
+  | e ⋅ _ => ↑(inr e)
   end.
 
 Global Instance Tr_hd_mon {E} : PreContinuous (Tr_hd (E := E)).
@@ -189,7 +189,7 @@ CoFixpoint Tr_dsup {E} {I} (x : I -> Tr E) `{!Directed (R := Tr_lce) x} : Tr E :
   match dsup (fun i => Tr_hd (x i)) with
   | ↺ => ↺
   | ✓ => ✓
-  | lift_el (inr e) => e ⋅ (Tr_dsup (fun i => Tr_tl (x i)))
+  | ↑(inr e) => e ⋅ (Tr_dsup (fun i => Tr_tl (x i)))
   end.
 
 Lemma Tr_dsup_unfold {E} {I} (x : I -> Tr E) `{!Directed (R := Tr_lce) x} :
@@ -197,7 +197,7 @@ Lemma Tr_dsup_unfold {E} {I} (x : I -> Tr E) `{!Directed (R := Tr_lce) x} :
     match dsup (fun i => Tr_hd (x i)) with
     | ↺ => ↺%tr
     | ✓ => ✓%tr
-    | lift_el (inr e) => Tr_step e (Tr_dsup (fun i => Tr_tl (x i)))
+    | ↑(inr e) => Tr_step e (Tr_dsup (fun i => Tr_tl (x i)))
     end.
 Proof.
   rewrite Tr_frob_eq. rewrite (Tr_frob_eq (Tr_dsup x)). reflexivity.
@@ -235,7 +235,7 @@ Proof.
           intros i. apply pc_mon. apply CIH. }
         destruct t as [| | e' t']; [inversion Hhd | reflexivity |].
         inversion Hhd as [| ? ? Hxy]; subst. inversion Hxy.
-      * assert (Hhd : lce (lift_el (inr e) : lift (unit + E) (eq + eq)) (Tr_hd t)).
+      * assert (Hhd : lce (↑(inr e) : lift (unit + E) (eq + eq)) (Tr_hd t)).
         { rewrite <- H. apply (dsup_lub (fun i : I => Tr_hd (x i)) (Tr_hd t)).
           intros i. apply pc_mon. apply CIH. }
         destruct t as [| | e' t']; inversion Hhd as [| ? ? Hxy]; subst;

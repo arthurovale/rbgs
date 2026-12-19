@@ -15,8 +15,8 @@ Import ListNotations.
 
 Require Import Stdlib.Logic.FunctionalExtensionality.
 
-Require Import comobj.LCoalg.
-Require Import comobj.SilLTS.
+Require Import comobj.silent.LCoalg.
+Require Import comobj.silent.SilLTS.
 
 Local Open Scope em_scope.
 
@@ -433,7 +433,7 @@ End VIS_STEP.
 (** A fat ['e] transition consists of the 
   smallest convex set of transitions including [-e-> t] *)
 Notation "α ⊢ s = e => t" := (chull (vis_step α s) (-e-> t))
-  (at level 70, s at level 35, e at level 35, t at level 35).
+  (at level 70, s at level 35, e at level 35, t at level 35) : tsil_scope.
 
 (** ** The Loudening Operator *)
 

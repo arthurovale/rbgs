@@ -11,10 +11,10 @@ Require Export structures.DCPOSLs.
 Require Import Stdlib.Lists.List.
 Export ListNotations.
 
-Require Export comobj.SilEvents.
+Require Export comobj.silent.SilEvents.
 Import SilEvents.
 
-Require Import comobj.LCoalg.
+Require Import comobj.silent.LCoalg.
 
 Local Open Scope em_scope.
 
@@ -196,7 +196,8 @@ Proof.
 Qed.
 Global Hint Extern 1 (Transitive (sil_plus _)) => simple eapply @sil_plus_trans : typeclass_instances.
 
-Notation "α ⊢ s -ɛ+-> t" := (sil_plus α s t) (at level 70, s at level 35, t at level 35).
+Notation "α ⊢ s -ɛ+-> t" := (sil_plus α s t)
+  (at level 70, s at level 35, t at level 35) : tsil_scope.
 
 Section DIVERGES.
   Context {E : Type} {S : Type} {Spp : PPoset S}.
@@ -225,4 +226,4 @@ End DIVERGES.
 (** The communicating object [sil_loop] consists of a single non-diverging
 state [tt] and a silent-loop on it. *)
 Definition sil_loop E : SilLTS E (lift unit eq) :=
-  flat_lcoalg (fun s => {{-ɛ-> lift_el s}}) (fun _ => True).
+  flat_lcoalg (fun s => {{-ɛ-> ↑s}}) (fun _ => True).

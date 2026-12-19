@@ -117,6 +117,14 @@ Module SilentEventsBicartesian <: BicartesianCategory.
         | ɛ, ɛ => ɛ
         end.
 
+    Definition spair {A B : t} (a : Sil A) (b : Sil B) : Sil (omap A B) :=
+      match a, b with
+      | 'a, 'b => '⟨a | b⟩
+      | 'a, ɛ => '⟨a | ⟩
+      | ɛ, 'b => '⟨ | b⟩
+      | ɛ, ɛ => ɛ
+      end.
+
     Proposition p1_pair : forall {X A B} (f : m X A) (g : m X B),
       compose p1 (pair f g) = f.
     Proof.
@@ -205,9 +213,27 @@ End SilentEventsBicartesian.
 Module SilEvents <: BicartesianCategory.
   Include SilentEventsBicartesian.
 
-  Notation "⟨ a | b ⟩" := (Prod.sync a b) (at level 0).
+  Notation "⟨ a | b ⟩" := (Prod.spair a b) (at level 0).
   Notation "⟨ a | ⟩" := (Prod.sill a) (at level 0).
   Notation "⟨ | b ⟩" := (Prod.silr b) (at level 0).
+  Arguments Prod.spair : simpl never.
+
+  Notation "¬ A" := A (at level 35, right associativity, only parsing) : obj_scope.
+  Notation "A ⨂ B" := (A && B)%obj (at level 40, left associativity) : obj_scope.
+  Notation "A ⅋ B" := (A && B)%obj (at level 40, left associativity, only parsing) : obj_scope.
+  Notation "A ⊸ B" := (¬ (A ⨂ ¬ B))%obj
+    (at level 55, right associativity, only parsing) : obj_scope.
+  Notation "⊥" := Prod.unit : obj_scope.
+  Notation "1" := Prod.unit : obj_scope.
+
+  Lemma degen_mon {A B} :
+    ¬ A = A /\
+    A ⨂ B = A ⅋ B /\
+    1 = ⊥ /\
+    A ⊸ B = A ⨂ B.
+  Proof.
+    easy.
+  Qed.
 
   Definition SilF {A B : Type} (f : A -> B) : ⇑A -> ⇑B :=
     fun ev => 
@@ -246,6 +272,22 @@ Module SilEvents <: BicartesianCategory.
     | 'a => f a
     | ɛ => ɛ
     end.
+
+  Lemma spair_p1 {A B} (a : ⇑A) (b : ⇑B) : ext Prod.p1 ⟨a | b⟩ = a.
+  Proof. destruct a, b; reflexivity. Qed.
+
+  Lemma spair_p2 {A B} (a : ⇑A) (b : ⇑B) : ext Prod.p2 ⟨a | b⟩ = b.
+  Proof. destruct a, b; reflexivity. Qed.
+
+  Lemma spair_eta {A B} (l : ⇑(Prod.omap A B)) : ⟨ext Prod.p1 l | ext Prod.p2 l⟩ = l.
+  Proof. destruct l as [[a b | a | b] |]; reflexivity. Qed.
+
+  Lemma spair_inj {A B} (a a' : ⇑A) (b b' : ⇑B) : ⟨a | b⟩ = ⟨a' | b'⟩ -> a = a' /\ b = b'.
+  Proof.
+    intros H. split.
+    - rewrite <- (spair_p1 a b), H. apply spair_p1.
+    - rewrite <- (spair_p2 a b), H. apply spair_p2.
+  Qed.
 
   Module Ext <: FaithfulFunctor SilentEventsBase SET.
       Definition omap : Type -> Type := Sil.

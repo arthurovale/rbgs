@@ -1079,14 +1079,16 @@ The implementation plan is in [fairness-roadmap.md](fairness-roadmap.md). In sho
 
 1. Existing files, in dependency order: SilLTS, VisLTS, Traces, Refinement and Simulation are
    done, with ✓ and without silent kinds. There is no examples file at the moment.
-2. New files at the level of a single label set: sequences and observations; classed systems,
-   the fairness predicate and refinement; the scheduler, `Fair` and the realization theorem.
-   The last two belong to fair protocols, before any composition.
-3. Processes: label composition, composition, the identity, the side-by-side operations and
-   their laws, the \*-autonomous structure.
-4. Protocols: [Sig.v](Sig.v) with polarities, accepting, the stalling copycat and sequential
-   objects.
-5. Fair protocols: the record with classes, the composition lemma, live protocols, the fair
-   copycat, atomic specifications with progress, examples and embeddings.
+2. Processes: label composition, composition, the identity, the side-by-side operations and
+   their laws, the \*-autonomous structure; then sequences and observations, and the
+   composition lemma for processes.
+3. Protocols: [Sig.v](Sig.v) with polarities.
+4. Fair protocols, first for a single system: classed systems, the fairness predicate and
+   refinement; the scheduler, `Fair` and the realization theorem.
+5. Fair protocols, with composition: the record with classes and its operations, the
+   composition lemma, live protocols, the copycats, atomic specifications with progress,
+   examples and embeddings. Accepting, the stalling copycat and sequential objects are about
+   protocols, and are done in the same steps as their fair versions.
 
-The roadmap keeps its step numbers, and says for each step which layer it belongs to.
+The steps of the roadmap follow the layers, processes first, and the roadmap says for each step
+which layer it belongs to.

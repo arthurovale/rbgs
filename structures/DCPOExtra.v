@@ -172,6 +172,8 @@ Inductive lift_raw (P : Type) :=
 Arguments lift_bot {P}.
 Arguments lift_el {P} x.
 
+Notation "↑ x" := (lift_el x) (at level 9, x at next level).
+
 Definition lift (P : Type) (R : relation P) : Type := lift_raw P.
 
 Section LIFT.
@@ -179,7 +181,7 @@ Section LIFT.
 
   Inductive lift_lce : lift P R -> lift P R -> Prop :=
   | lift_lce_bot t : lift_lce lift_bot t
-  | lift_lce_el x y : R x y -> lift_lce (lift_el x) (lift_el y).
+  | lift_lce_el x y : R x y -> lift_lce ↑x ↑y.
 
   Global Instance lift_po : PartialOrder lift_lce | 8.
   Proof.
@@ -209,7 +211,7 @@ Section LIFT.
 
   (** The elements of [P] occurring in a family [x] form a family [lift_els x]. *)
 
-  Definition lift_els {I} (x : I -> lift P R) : {p : P | exists i, x i = lift_el p} -> P :=
+  Definition lift_els {I} (x : I -> lift P R) : {p : P | exists i, x i = ↑p} -> P :=
     fun j => proj1_sig j.
 
   Global Instance lift_els_directed {I} (x : I -> lift P R) `{!Directed x} :
@@ -226,7 +228,7 @@ Section LIFT.
     supremum of [x]. *)
 
   Lemma lift_els_sup {I} (x : I -> lift P R) `{!Directed x} i0 a0 (u : P) :
-    x i0 = lift_el a0 -> IsSup (lift_els x) u -> IsSup x (lift_el u).
+    x i0 = ↑a0 -> IsSup (lift_els x) u -> IsSup x ↑u.
   Proof.
     intros Hi0 Hu. split.
     - intros i. destruct (x i) eqn:Hi; [constructor |].
@@ -240,9 +242,9 @@ Section LIFT.
   Lemma lift_directed_sup {I} (x : I -> lift P R) `{!Directed x} :
     exists u, IsSup x u.
   Proof.
-    destruct (classic (exists i a, x i = lift_el a)) as [[i0 [a0 Hi0]] | Hbot].
+    destruct (classic (exists i a, x i = ↑a)) as [[i0 [a0 Hi0]] | Hbot].
     - destruct (dcomplete (lift_els x) (inhabits (exist _ a0 (ex_intro _ i0 Hi0))) _) as [u Hu].
-      exists (lift_el u). exact (lift_els_sup x i0 a0 u Hi0 Hu).
+      exists (↑u). exact (lift_els_sup x i0 a0 u Hi0 Hu).
     - exists lift_bot. split.
       + intros j. destruct (x j) eqn:Hj; [constructor |].
         exfalso. apply Hbot. exists j, x0. exact Hj.
@@ -266,9 +268,9 @@ Section LIFT.
 
   Lemma lift_dsup_cases {I} (x : I -> lift P R) `{!Directed x} :
     dsup x = lift_bot \/
-    exists u, IsSup (lift_els x) u /\ dsup x = lift_el u /\ exists i a, x i = lift_el a.
+    exists u, IsSup (lift_els x) u /\ dsup x = ↑u /\ exists i a, x i = ↑a.
   Proof.
-    destruct (classic (exists i a, x i = lift_el a)) as [[i0 [a0 Hi0]] | Hbot].
+    destruct (classic (exists i a, x i = ↑a)) as [[i0 [a0 Hi0]] | Hbot].
     - right. destruct (dcomplete (lift_els x) (inhabits (exist _ a0 (ex_intro _ i0 Hi0))) _) as [u Hu].
       pose proof (lift_els_sup x i0 a0 u Hi0 Hu) as Hx.
       exists u. split; [exact Hu | split; [| eauto]].
@@ -297,11 +299,11 @@ Section LIFT_EXT.
     Definition lift_ext (f : P -> D) (t : lift P R) : D :=
       match t with
       | lift_bot => bot
-      | lift_el x => f x
+      | ↑x => f x
       end.
 
     Lemma lift_ext_el (f : P -> D) (x : P) :
-      lift_ext f (lift_el x) = f x.
+      lift_ext f ↑x = f x.
     Proof.
       reflexivity.
     Qed.

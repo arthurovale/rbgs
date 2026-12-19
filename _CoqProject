@@ -46,14 +46,14 @@ structures/KDCPOs.v
 structures/DCPOSLs.v
 
 # Communicating Objects
-comobj/SilEvents.v
-comobj/Exception.v
+comobj/silent/SilEvents.v
+comobj/silent/LCoalg.v
+comobj/silent/SilLTS.v
+comobj/silent/VisLTS.v
+comobj/silent/Traces.v
+comobj/silent/Refinement.v
+comobj/silent/Simulation.v
+
 comobj/Sig.v
-comobj/LCoalg.v
-comobj/SilLTS.v
-comobj/VisLTS.v
-comobj/Traces.v
-comobj/Refinement.v
-comobj/Simulation.v
 
 structures/TypeclassProbes.v

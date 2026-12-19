@@ -99,21 +99,21 @@ Module LCoalg (Lab : Category) (Tfunc : Bifunctor Lab PPoset PPoset).
     case a labelled coalgebra may be defined directly as simply a transition
     function and a (plain) set of initial states.
   *)
-  Definition flat_lcoalg {E X} (f : X -> convex_set (T E (lift X eq))) (i : X -> Prop) :
-    lcoalg E (lift X eq) :=
+  Definition flat_lcoalg {E S} (f : S -> convex_set (T E (lift S eq))) (i : S -> Prop) :
+    lcoalg E (lift S eq) :=
     {|
       trans := lift_ext (RD := em_le) f;
-      init := {{ t | exists x, t = lift_el x /\ i x }};
+      init := {{ t | exists x, t = ↑x /\ i x }};
       trans_pc := lift_ext_flat_pc f;
     |}.
 
   (** Some useful technical lemmas about flat coalgebras *)
-  Lemma flat_lcoalg_bot {E X} (f : X -> convex_set (T E (lift X eq))) (i : X -> Prop) :
+  Lemma flat_lcoalg_bot {E S} (f : S -> convex_set (T E (lift S eq))) (i : S -> Prop) :
     flat_lcoalg f i lift_bot = bot.
   Proof. reflexivity. Qed.
 
-  Lemma flat_lcoalg_el {E X} (f : X -> convex_set (T E (lift X eq))) (i : X -> Prop) (x : X) :
-    flat_lcoalg f i (lift_el x) = f x.
+  Lemma flat_lcoalg_el {E S} (f : S -> convex_set (T E (lift S eq))) (i : S -> Prop) (x : S) :
+    flat_lcoalg f i ↑x = f x.
   Proof. reflexivity. Qed.
 
 Section LCOALG_DCPO.
